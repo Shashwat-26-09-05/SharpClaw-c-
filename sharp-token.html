@@ -155,7 +155,7 @@
         font-family: var(--font-title);
         font-size: 36px;
         font-weight: 800;
-        margin-bottom: 48px;
+        margin-bottom: 36px;
         background: linear-gradient(135deg, #fff, var(--text-3));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
@@ -165,8 +165,8 @@
         background: var(--bg-card);
         border: 1px solid var(--border);
         border-radius: 16px;
+        padding: 22px 24px;
         margin-bottom: 16px;
-        overflow: hidden;
         transition: all 0.3s ease;
       }
 
@@ -176,43 +176,18 @@
       }
 
       .faq-question {
-        padding: 24px;
         font-family: var(--font-title);
         font-size: 18px;
         font-weight: 600;
         color: var(--text);
-        cursor: pointer;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      .faq-question::after {
-        content: "+";
-        font-size: 24px;
-        color: var(--gold);
-        transition: transform 0.3s ease;
-      }
-
-      .faq-item.open .faq-question::after {
-        transform: rotate(45deg);
-        color: var(--teal);
+        margin: 0 0 10px;
       }
 
       .faq-answer {
-        padding: 0 24px;
-        max-height: 0;
-        overflow: hidden;
-        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        margin: 0;
         color: var(--text-2);
         font-size: 15px;
         line-height: 1.6;
-      }
-
-      .faq-item.open .faq-answer {
-        padding: 0 24px 24px;
-        max-height: 300px;
-        /* generous max-height for animation */
       }
 
       .glow-orb {
@@ -299,73 +274,92 @@
 
       <!-- FAQ Section -->
       <section class="faq-section">
-        <h2 class="faq-title">Frequently Asked Questions</h2>
-        <div id="faqContainer">
-          <div style="text-align: center; color: var(--text-3); padding: 40px">
-            Loading FAQs...
-          </div>
+        <h2 class="faq-title">FAQ</h2>
+
+        <div class="faq-item">
+          <h3 class="faq-question">Where can I spend $Sharp in the product?</h3>
+          <p class="faq-answer">
+            You use $Sharp for AI compute usage, premium model access, and
+            ecosystem actions across the <a href="builder.html">Builder</a> and
+            <a href="pricing.html">Pricing</a> flows.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-question">
+            How do creators earn $Sharp from their bots?
+          </h3>
+          <p class="faq-answer">
+            Creators can publish templates in the
+            <a href="marketplace.html">Marketplace</a> and receive $Sharp when
+            users install or transact with those templates.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-question">
+            Do I need a wallet before trying Sharp AI?
+          </h3>
+          <p class="faq-answer">
+            No. You can start building with the free tier first, then connect a
+            wallet when you are ready to hold or spend $Sharp.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-question">
+            Where can I review supply, allocation, and vesting details?
+          </h3>
+          <p class="faq-answer">
+            See the dedicated <a href="tokenomics.html">Tokenomics</a> page for
+            supply distribution, sale structure, and vesting schedules.
+          </p>
         </div>
       </section>
+
+      <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Where can I spend $Sharp in the product?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "You use $Sharp for AI compute usage, premium model access, and ecosystem actions across the Builder and Pricing flows."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do creators earn $Sharp from their bots?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Creators can publish templates in the Marketplace and receive $Sharp when users install or transact with those templates."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Do I need a wallet before trying Sharp AI?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. You can start building with the free tier first, then connect a wallet when you are ready to hold or spend $Sharp."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Where can I review supply, allocation, and vesting details?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "See the dedicated Tokenomics page for supply distribution, sale structure, and vesting schedules."
+              }
+            }
+          ]
+        }
+      </script>
     </main>
 
     <script type="module" src="platform.js"></script>
     <script src="animation.js"></script>
-    <script type="module">
-      import { db } from "./firebase.js";
-      import {
-        collection,
-        getDocs,
-        setDoc,
-        doc,
-      } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-
-      // Seed FAQs if missing
-      const DEFAULT_FAQS = [
-        {
-          id: "faq1",
-          q: "What is $Sharp used for?",
-          a: "$Sharp is the native currency of the Sharp AI platform. It is used to pay for AI compute (API usage), purchase premium bot templates from the marketplace, and unlock advanced features and models.",
-        },
-        {
-          id: "faq2",
-          q: "How can I earn $Sharp?",
-          a: "You can earn $Sharp by creating high-quality, valuable AI templates and listing them on our Marketplace. When other users install your templates, you earn $Sharp directly to your connected wallet.",
-        },
-        {
-          id: "faq3",
-          q: "Is $Sharp built on a blockchain?",
-          a: "Yes, $Sharp is a utility token built on the Solana blockchain, ensuring lightning-fast transactions, transparent ownership, and incredibly low fees.",
-        },
-        {
-          id: "faq4",
-          q: "Do I need to hold $Sharp to use the platform?",
-          a: "You receive a free tier of compute when you sign up. For heavy usage, deploying multiple bots to production, or accessing enterprise models, you will consume $Sharp.",
-        },
-      ];
-
-      async function initFAQs() {
-        const faqContainer = document.getElementById("faqContainer");
-        try {
-          // Render directly from default static FAQs to avoid Firebase permission rules completely
-          const faqs = DEFAULT_FAQS;
-
-          faqContainer.innerHTML = faqs
-            .map(
-              (f, i) => `
-                    <div class="faq-item" onclick="this.classList.toggle('open')">
-                        <div class="faq-question">${f.q}</div>
-                        <div class="faq-answer"><p style="padding-top: 8px;">${f.a}</p></div>
-                    </div>
-                `,
-            )
-            .join("");
-        } catch (e) {
-          console.error("Failed to load FAQs:", e);
-          faqContainer.innerHTML = `<div style="text-align:center;color:var(--red)">Failed to load FAQs.</div>`;
-        }
-      }
-
-      document.addEventListener("DOMContentLoaded", initFAQs);
-    </script>
   </body>
 </html>

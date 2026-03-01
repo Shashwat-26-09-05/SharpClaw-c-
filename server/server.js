@@ -1164,17 +1164,15 @@ app.post("/api/auth/register", async (req, res) => {
     const token = uuidv4() + "-" + uuidv4();
     authTokens.set(token, user.id);
     console.log(`[Auth] Registered: ${user.email}`);
-    res
-      .status(201)
-      .json({
-        token,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          createdAt: user.createdAt,
-        },
-      });
+    res.status(201).json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        createdAt: user.createdAt,
+      },
+    });
   } catch (err) {
     console.error("[Auth/Register]", err.message);
     res.status(500).json({ error: "Registration failed. Please try again." });

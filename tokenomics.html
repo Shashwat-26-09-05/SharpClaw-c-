@@ -265,68 +265,27 @@
         margin-bottom: 40px;
       }
 
-      .faq-list {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
       .faq-item {
         border: 1px solid var(--border);
         border-radius: 10px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.02);
-        transition: border-color 0.2s;
-      }
-
-      .faq-item.open {
-        border-color: var(--border-h);
-      }
-
-      .faq-q {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
         padding: 18px 22px;
-        cursor: pointer;
-        font-size: 15px;
-        font-weight: 600;
+        margin-bottom: 12px;
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .faq-item h3 {
+        margin: 0 0 10px;
+        font-size: 18px;
+        font-weight: 700;
         color: var(--text);
-        gap: 12px;
-        user-select: none;
+        font-family: var(--font-title);
       }
 
-      .faq-q:hover {
-        color: var(--purple-l);
-      }
-
-      .faq-chevron {
-        font-size: 14px;
-        color: var(--text-2);
-        flex-shrink: 0;
-        transition: transform 0.25s;
-      }
-
-      .faq-item.open .faq-chevron {
-        transform: rotate(180deg);
-        color: var(--purple-l);
-      }
-
-      .faq-a {
-        max-height: 0;
-        overflow: hidden;
-        transition:
-          max-height 0.3s ease,
-          padding 0.3s;
+      .faq-item p {
+        margin: 0;
         font-size: 14px;
         color: var(--text-2);
         line-height: 1.7;
-        padding: 0 22px;
-      }
-
-      .faq-item.open .faq-a {
-        max-height: 300px;
-        padding: 0 22px 18px;
       }
 
       /* ── Final CTA ── */
@@ -619,8 +578,119 @@
       <!-- ── FAQ ── -->
       <div class="faq-section">
         <h2>FAQ</h2>
-        <div class="faq-list" id="faqList"></div>
+
+        <div class="faq-item">
+          <h3>What is the total supply of $Sharp?</h3>
+          <p>
+            The fixed supply is 1,000,000,000 tokens. Product utility details
+            are explained on the <a href="sharp-token.html">$Sharp Token</a>
+            page.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>How is the supply allocated?</h3>
+          <p>
+            Allocation is split across ecosystem rewards, team, development,
+            token sale, DEX liquidity, partnerships, treasury, and community
+            claims as shown in the chart above.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>How does the token sale distribution model work?</h3>
+          <p>
+            Sale participation is prorated if demand exceeds available supply,
+            and unallocated funds are returned automatically through the sale
+            contract.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>What vesting schedule applies to team and long-term buckets?</h3>
+          <p>
+            Team and founder allocation follows a 12-month cliff with a 24-month
+            linear release, while each bucket follows the vesting table
+            published on this page.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Which chain and liquidity venue are used at launch?</h3>
+          <p>
+            $Sharp is issued as a Solana SPL token and launch liquidity is
+            planned on Meteora, aligned with lower transaction costs and faster
+            settlement.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>How does tokenomics connect to day-to-day platform usage?</h3>
+          <p>
+            Usage on <a href="pricing.html">Pricing</a> and
+            <a href="builder.html">Builder</a> and
+            <a href="marketplace.html">Marketplace</a> determines how utility,
+            incentives, and demand flow through the token economy.
+          </p>
+        </div>
       </div>
+
+      <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is the total supply of $Sharp?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The fixed supply is 1,000,000,000 tokens. Product utility details are explained on the $Sharp Token page."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How is the supply allocated?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Allocation is split across ecosystem rewards, team, development, token sale, DEX liquidity, partnerships, treasury, and community claims as shown in the chart above."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How does the token sale distribution model work?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Sale participation is prorated if demand exceeds available supply, and unallocated funds are returned automatically through the sale contract."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What vesting schedule applies to team and long-term buckets?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Team and founder allocation follows a 12-month cliff with a 24-month linear release, while each bucket follows the vesting table published on this page."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Which chain and liquidity venue are used at launch?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "$Sharp is issued as a Solana SPL token and launch liquidity is planned on Meteora, aligned with lower transaction costs and faster settlement."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How does tokenomics connect to day-to-day platform usage?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Usage on Pricing and Builder and Marketplace determines how utility, incentives, and demand flow through the token economy."
+              }
+            }
+          ]
+        }
+      </script>
 
       <!-- ── FINAL CTA ── -->
       <div class="tok-cta">
@@ -708,58 +778,6 @@
                 <div class="al-amt">${a.amt}</div>
             </div>`,
       ).join("");
-
-      // ── FAQ data ─────────────────────────────────────────
-      const FAQS = [
-        {
-          q: "What is $Sharp?",
-          a: "$Sharp is the utility token of the Sharp AI platform. It powers fee discounts, unlocks premium features, rewards bot creators, and governs the ecosystem. Total supply: 1,000,000,000.",
-        },
-        {
-          q: "How do I get $Sharp for free?",
-          a: "Complete 5 simple tasks (create a bot, connect your wallet, join Telegram, follow on X, tweet your bot link) and claim 100 $Sharp instantly. No purchase required. First 10,000 spots only.",
-        },
-        {
-          q: "How does the Prorata sale work?",
-          a: "Participants commit funds during the sale window. If the round is oversubscribed, everyone gets a proportional share (prorata). Unused funds are refunded on-chain automatically.",
-        },
-        {
-          q: "What if Round 1 doesn't fill?",
-          a: "If the round does not reach its minimum target, all committed funds are returned to participants in full via the smart contract. No funds are lost.",
-        },
-        {
-          q: "What blockchain is $Sharp on?",
-          a: "$Sharp is a Solana SPL token. We chose Solana for near-zero fees, 400ms block times, and deep liquidity via Meteora DEX.",
-        },
-        {
-          q: "Is there vesting?",
-          a: "Community Claims are unlocked immediately. DEX Liquidity is unlocked at launch. Team & Founders have a 12-month cliff then 24-month linear vesting. See the full table above.",
-        },
-        {
-          q: "What gives $Sharp value?",
-          a: "Platform revenue buys back $Sharp from the market. Holding $Sharp unlocks Pro/Enterprise tiers. 10% of every marketplace template sale is distributed to $Sharp stakers.",
-        },
-      ];
-
-      document.getElementById("faqList").innerHTML = FAQS.map(
-        (f, i) => `
-            <div class="faq-item" id="faq${i}">
-                <div class="faq-q" onclick="toggleFaq(${i})">
-                    <span>${f.q}</span>
-                    <span class="faq-chevron">▾</span>
-                </div>
-                <div class="faq-a">${f.a}</div>
-            </div>`,
-      ).join("");
-
-      function toggleFaq(i) {
-        const el = document.getElementById("faq" + i);
-        const isOpen = el.classList.contains("open");
-        document
-          .querySelectorAll(".faq-item.open")
-          .forEach((x) => x.classList.remove("open"));
-        if (!isOpen) el.classList.add("open");
-      }
     </script>
   </body>
 </html>

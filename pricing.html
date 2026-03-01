@@ -3,12 +3,52 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pricing — Sharp AI</title>
+    <title>Pricing &mdash; Sharp AI</title>
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
     />
     <link rel="stylesheet" href="platform.css" />
+    <style>
+      .faq-section {
+        margin-top: 80px;
+        max-width: 760px;
+        margin-left: auto;
+        margin-right: auto;
+        text-align: left;
+      }
+
+      .faq-section h2 {
+        font-family: var(--font-title);
+        font-size: 28px;
+        font-weight: 800;
+        text-align: left;
+        margin-bottom: 32px;
+      }
+
+      .faq-item {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 18px 20px;
+        margin-bottom: 14px;
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .faq-item h3 {
+        margin: 0 0 10px;
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--text);
+        font-family: var(--font-title);
+      }
+
+      .faq-item p {
+        margin: 0;
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 1.7;
+      }
+    </style>
     <script src="seo.js"></script>
   </head>
 
@@ -23,7 +63,6 @@
         balance.
       </p>
 
-      <!-- Pay-per-use card (top, as in screenshot) -->
       <div class="pricing-card" style="margin: 40px auto 0">
         <div class="pricing-row">
           <span class="pr-item">AI messages</span
@@ -56,15 +95,13 @@
           >
         </div>
         <div class="pricing-footer">
-          <span class="pr-tag">✦ Free to create &amp; test</span>
-          <span class="pr-tag">✦ Balance never expires</span>
-          <span class="pr-tag">✦ Bots pause at $0</span>
+          <span class="pr-tag">&#10022; Free to create &amp; test</span>
+          <span class="pr-tag">&#10022; Balance never expires</span>
+          <span class="pr-tag">&#10022; Bots pause at $0</span>
         </div>
       </div>
 
-      <!-- Tier cards -->
       <div class="pricing-tiers" style="margin-top: 56px">
-        <!-- Free -->
         <div class="tier-card">
           <div class="tier-name">Free</div>
           <div class="tier-price">$0<span>/mo</span></div>
@@ -72,27 +109,26 @@
             Perfect for trying out Sharp AI. No credit card required.
           </p>
           <ul class="tier-features">
-            <li><span class="ck">✓</span>20 AI messages / day</li>
-            <li><span class="ck">✓</span>1 active bot</li>
-            <li><span class="ck">✓</span>WebChat channel</li>
-            <li><span class="ck">✓</span>Community support</li>
-            <li><span class="ck">✓</span>Marketplace access</li>
+            <li><span class="ck">&#10003;</span>20 AI messages / day</li>
+            <li><span class="ck">&#10003;</span>1 active bot</li>
+            <li><span class="ck">&#10003;</span>WebChat channel</li>
+            <li><span class="ck">&#10003;</span>Community support</li>
+            <li><span class="ck">&#10003;</span>Marketplace access</li>
             <li style="color: var(--text-2); opacity: 0.4">
-              <span>—</span>Priority support
+              <span>&mdash;</span>Priority support
             </li>
             <li style="color: var(--text-2); opacity: 0.4">
-              <span>—</span>Custom domain
+              <span>&mdash;</span>Custom domain
             </li>
           </ul>
           <a
             href="builder.html"
             class="cta-btn cta-ghost"
             style="width: 100%; justify-content: center"
-            >Start Free →</a
+            >Start Free &rarr;</a
           >
         </div>
 
-        <!-- Pro -->
         <div class="tier-card popular">
           <div class="tier-pop-badge">Most Popular</div>
           <div class="tier-name">Pro</div>
@@ -101,27 +137,29 @@
             For creators and small teams who need more power.
           </p>
           <ul class="tier-features">
-            <li><span class="ck">✓</span>Unlimited AI messages</li>
-            <li><span class="ck">✓</span>10 active bots</li>
+            <li><span class="ck">&#10003;</span>Unlimited AI messages</li>
+            <li><span class="ck">&#10003;</span>10 active bots</li>
             <li>
-              <span class="ck">✓</span>All channels (Telegram, Discord, Slack…)
+              <span class="ck">&#10003;</span>All channels (Telegram, Discord,
+              Slack&hellip;)
             </li>
-            <li><span class="ck">✓</span>Priority support</li>
-            <li><span class="ck">✓</span>Bot analytics dashboard</li>
-            <li><span class="ck">✓</span>Custom bot avatar &amp; branding</li>
+            <li><span class="ck">&#10003;</span>Priority support</li>
+            <li><span class="ck">&#10003;</span>Bot analytics dashboard</li>
+            <li>
+              <span class="ck">&#10003;</span>Custom bot avatar &amp; branding
+            </li>
             <li style="color: var(--text-2); opacity: 0.4">
-              <span>—</span>White-label
+              <span>&mdash;</span>White-label
             </li>
           </ul>
           <a
             href="builder.html"
             class="cta-btn cta-primary"
             style="width: 100%; justify-content: center"
-            >Start Pro →</a
+            >Start Pro &rarr;</a
           >
         </div>
 
-        <!-- Enterprise -->
         <div class="tier-card">
           <div class="tier-name">Enterprise</div>
           <div class="tier-price" style="font-size: 28px">Custom</div>
@@ -129,96 +167,150 @@
             For agencies and companies needing unlimited scale.
           </p>
           <ul class="tier-features">
-            <li><span class="ck">✓</span>Unlimited bots &amp; messages</li>
-            <li><span class="ck">✓</span>All channels + custom integrations</li>
-            <li><span class="ck">✓</span>White-label &amp; custom domain</li>
-            <li><span class="ck">✓</span>Dedicated account manager</li>
-            <li><span class="ck">✓</span>SLA &amp; uptime guarantee</li>
-            <li><span class="ck">✓</span>Custom AI model fine-tuning</li>
-            <li><span class="ck">✓</span>99.9% uptime SLA</li>
+            <li>
+              <span class="ck">&#10003;</span>Unlimited bots &amp; messages
+            </li>
+            <li>
+              <span class="ck">&#10003;</span>All channels + custom integrations
+            </li>
+            <li>
+              <span class="ck">&#10003;</span>White-label &amp; custom domain
+            </li>
+            <li><span class="ck">&#10003;</span>Dedicated account manager</li>
+            <li><span class="ck">&#10003;</span>SLA &amp; uptime guarantee</li>
+            <li><span class="ck">&#10003;</span>Custom AI model fine-tuning</li>
+            <li><span class="ck">&#10003;</span>99.9% uptime SLA</li>
           </ul>
           <button
             class="cta-btn cta-ghost"
             style="width: 100%; justify-content: center"
-            onclick="showToast('Contact us at hello@sharp-ai.io', 'info', '📧')"
+            onclick="
+              showToast('Contact us at hello@sharp-ai.io', 'info', '&#128231;')
+            "
           >
-            Contact Sales →
+            Contact Sales &rarr;
           </button>
         </div>
       </div>
 
-      <!-- FAQ -->
-      <div
-        style="
-          margin-top: 80px;
-          max-width: 680px;
-          margin-left: auto;
-          margin-right: auto;
-        "
-      >
-        <h2
-          style="
-            font-family: var(--font-title);
-            font-size: 28px;
-            font-weight: 800;
-            text-align: center;
-            margin-bottom: 32px;
-          "
-        >
-          FAQ
-        </h2>
-        <div id="faqList"></div>
-      </div>
+      <section class="faq-section">
+        <h2>FAQ</h2>
+
+        <div class="faq-item">
+          <h3>How is Sharp AI pricing calculated?</h3>
+          <p>
+            You pay per AI message plus any selected plan fee. See model usage
+            in the <a href="dashboard.html">Dashboard</a> and compare plan
+            limits on this page.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>What is included in the Free plan?</h3>
+          <p>
+            The Free plan includes one active bot, daily message credits, and
+            WebChat access so you can test quickly in the
+            <a href="builder.html">Bot Builder</a> today.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>When should I choose Pro versus Enterprise?</h3>
+          <p>
+            Choose Pro when you need more active bots and priority support.
+            Choose Enterprise for white-label requirements, SLA commitments, and
+            custom integrations listed on <a href="channels.html">Channels</a>.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Can I bring my own model API key?</h3>
+          <p>
+            Yes. BYOK is supported so you can route usage through your own
+            provider key while still managing bot behavior in
+            <a href="builder.html">Builder</a>.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>What happens when my prepaid balance reaches zero?</h3>
+          <p>
+            Bots pause automatically until you top up. You can monitor runtime
+            status in the <a href="dashboard.html">Dashboard</a> to restore
+            service quickly.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Are channel integrations billed separately?</h3>
+          <p>
+            No separate connector fee is charged for supported channels.
+            Messaging costs remain usage-based, and channel setup is managed in
+            <a href="channels.html">Channels</a>.
+          </p>
+        </div>
+      </section>
+
+      <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How is Sharp AI pricing calculated?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "You pay per AI message plus any selected plan fee. See model usage in the Dashboard and compare plan limits on this page."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What is included in the Free plan?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The Free plan includes one active bot, daily message credits, and WebChat access so you can test quickly in the Bot Builder today."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "When should I choose Pro versus Enterprise?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Choose Pro when you need more active bots and priority support. Choose Enterprise for white-label requirements, SLA commitments, and custom integrations listed on Channels."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I bring my own model API key?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. BYOK is supported so you can route usage through your own provider key while still managing bot behavior in Builder."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What happens when my prepaid balance reaches zero?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Bots pause automatically until you top up. You can monitor runtime status in the Dashboard to restore service quickly."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Are channel integrations billed separately?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No separate connector fee is charged for supported channels. Messaging costs remain usage-based, and channel setup is managed in Channels."
+              }
+            }
+          ]
+        }
+      </script>
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
     <script src="animation.js"></script>
-    <script>
-      const FAQS = [
-        {
-          q: "What is BYOK?",
-          a: "BYOK = Bring Your Own Key. You can connect your own OpenAI or Anthropic API key and we will route your bot's messages through it with zero markup — you only pay the provider's rate.",
-        },
-        {
-          q: "Does the free balance expire?",
-          a: "No. Any prepaid balance you add never expires. You can top up anytime and use it at your own pace.",
-        },
-        {
-          q: "What happens when my balance hits $0?",
-          a: "Your bots automatically pause. They don't error — they just stop responding until you top up. You'll get an email notification before this happens.",
-        },
-        {
-          q: "Can I sell my bot on the marketplace?",
-          a: "Yes! Build your bot, submit it to the marketplace, and earn $Sharp every time someone installs your template.",
-        },
-        {
-          q: "Is Telegram / Discord integration free?",
-          a: "Absolutely. All channel integrations are free always. You only pay for the AI messages your bot generates.",
-        },
-        {
-          q: "What AI models are supported?",
-          a: "GPT-4o (OpenAI), Claude 3.5 (Anthropic), Gemini 1.5 (Google), Llama 3 (Meta via Groq), and Mixtral (Mistral). Mix and match per bot.",
-        },
-      ];
-
-      document.getElementById("faqList").innerHTML = FAQS.map(
-        (f, i) => `
-      <div style="border-bottom:1px solid var(--border);padding:20px 0">
-        <button onclick="toggleFaq(${i})" style="background:none;border:none;color:var(--text);font-size:15px;font-weight:600;cursor:pointer;width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;font-family:var(--font)">
-          ${f.q}<span id="faq-arrow-${i}" style="transition:transform .2s;font-size:20px;color:var(--text-2)">+</span>
-        </button>
-        <div id="faq-body-${i}" style="display:none;color:var(--text-2);font-size:14px;line-height:1.7;margin-top:12px">${f.a}</div>
-      </div>`,
-      ).join("");
-
-      function toggleFaq(i) {
-        const body = document.getElementById("faq-body-" + i);
-        const arrow = document.getElementById("faq-arrow-" + i);
-        const open = body.style.display !== "none" && body.style.display !== "";
-        body.style.display = open ? "none" : "block";
-        arrow.style.transform = open ? "" : "rotate(45deg)";
-      }
-    </script>
   </body>
 </html>
