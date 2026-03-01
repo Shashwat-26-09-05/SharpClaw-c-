@@ -10,7 +10,7 @@
     "start": "npm run server",
     "lint": "eslint",
     "test": "jest",
-    "format": "prettier \"**/*.{jsx,ts,tsx,json,md}\" --write"
+    "format": "prettier \"**/*.{html,js,css,jsx,ts,tsx,json,md}\" --write"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.27.3",

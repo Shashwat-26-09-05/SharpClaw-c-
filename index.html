@@ -1,438 +1,644 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
+  <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sharp AI — Build AI Bots. Deploy Everywhere.</title>
-    <meta name="description"
-        content="Create AI bots in minutes. Deploy to Telegram, WhatsApp, Discord, or any website." />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <meta
+      name="description"
+      content="Create AI bots in minutes. Deploy to Telegram, WhatsApp, Discord, or any website."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preload" as="style"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-        media="print" onload="this.media='all'" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
     <noscript>
-        <link rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
     </noscript>
     <link rel="stylesheet" href="platform.css" />
     <script src="seo.js"></script>
-</head>
+  </head>
 
-<body>
+  <body>
     <canvas id="space-canvas"></canvas>
-        <nav class="platform-nav" id="platNav">
-        <div class="nav-brand">
-            <a href="index.html" class="nav-logo-link">
-                <div class="nav-logo-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"
-                            fill="url(#navGrad)" stroke="none" />
-                        <defs>
-                            <linearGradient id="navGrad" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0%" stop-color="#facc15" />
-                                <stop offset="100%" stop-color="#f43f5e" />
-                            </linearGradient>
-                        </defs>
-                    </svg>
-                </div>
-                <span class="nav-logo-text">Sharp<span class="nav-logo-accent"> AI</span></span>
-            </a>
-        </div>
-        <div class="nav-links" id="navLinks">
-            <a href="index.html" class="nav-link active">Home</a>
-            <a href="dashboard.html" class="nav-link">Dashboard</a>
-            <a href="pricing.html" class="nav-link">Pricing</a>
-            <a href="marketplace.html" class="nav-link">Marketplace</a>
-            <a href="sharp-token.html" class="nav-pill"><span class="nav-dot"></span>$Sharp</a>
-        </div>
-        <div class="nav-actions">
-            <a href="login.html" class="nav-btn nav-btn-ghost">Login</a>
-            <a href="builder.html" class="nav-btn nav-btn-primary">Start Building &rarr;</a>
-            <button class="nav-hamburger" onclick="toggleMobileNav()" id="hamburger" aria-label="Toggle navigation menu">
-                <span></span><span></span><span></span>
-            </button>
-        </div>
+    <nav class="platform-nav" id="platNav">
+      <div class="nav-brand">
+        <a href="index.html" class="nav-logo-link">
+          <div class="nav-logo-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <polygon
+                points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"
+                fill="url(#navGrad)"
+                stroke="none"
+              />
+              <defs>
+                <linearGradient id="navGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#facc15" />
+                  <stop offset="100%" stop-color="#f43f5e" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <span class="nav-logo-text"
+            >Sharp<span class="nav-logo-accent"> AI</span></span
+          >
+        </a>
+      </div>
+      <div class="nav-links" id="navLinks">
+        <a href="index.html" class="nav-link active">Home</a>
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="pricing.html" class="nav-link">Pricing</a>
+        <a href="marketplace.html" class="nav-link">Marketplace</a>
+        <a href="sharp-token.html" class="nav-pill"
+          ><span class="nav-dot"></span>$Sharp</a
+        >
+      </div>
+      <div class="nav-actions">
+        <a href="login.html" class="nav-btn nav-btn-ghost">Login</a>
+        <a href="builder.html" class="nav-btn nav-btn-primary"
+          >Start Building &rarr;</a
+        >
+        <button
+          class="nav-hamburger"
+          onclick="toggleMobileNav()"
+          id="hamburger"
+          aria-label="Toggle navigation menu"
+        >
+          <span></span><span></span><span></span>
+        </button>
+      </div>
     </nav>
     <main>
+      <!-- HERO -->
+      <section class="hero-section">
+        <div class="hero-badges">
+          <span class="badge badge-purple"
+            >⚡ Hosted Bot Service — Powered by Sharp AI</span
+          >
+          <span class="badge badge-gold"
+            >✨ The AI Bot Economy — $Sharp on Solana</span
+          >
+        </div>
+        <h1 class="hero-title">
+          Build AI Bots.<br /><span class="hero-title-gold"
+            >Deploy Everywhere.</span
+          >
+        </h1>
+        <p class="hero-sub">
+          Create AI bots in minutes. Deploy to Telegram, WhatsApp, Discord, or
+          any website.<br />Monetize with your audience. Earn
+          <strong class="text-gold">$Sharp</strong>.
+        </p>
+        <div class="hero-ctas">
+          <a href="builder.html" class="cta-btn cta-sharp-earn">
+            🎁 Create Bot &amp; Claim $Sharp
+          </a>
+          <a href="tokenomics.html" class="cta-btn cta-tok">
+            ∨ &nbsp;View Tokenomics
+          </a>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <span class="stat-n">12,400+</span
+            ><span class="stat-l">Bots Created</span>
+          </div>
+          <div class="stat-div"></div>
+          <div class="hero-stat">
+            <span class="stat-n">50+</span
+            ><span class="stat-l">Integrations</span>
+          </div>
+          <div class="stat-div"></div>
+          <div class="hero-stat">
+            <span class="stat-n">2 min</span
+            ><span class="stat-l">To Go Live</span>
+          </div>
+          <div class="stat-div"></div>
+          <div class="hero-stat">
+            <span class="stat-n">$0</span><span class="stat-l">To Start</span>
+          </div>
+        </div>
+      </section>
 
-        <!-- HERO -->
-        <section class="hero-section">
-            <div class="hero-badges">
-                <span class="badge badge-purple">⚡ Hosted Bot Service — Powered by Sharp AI</span>
-                <span class="badge badge-gold">✨ The AI Bot Economy — $Sharp on Solana</span>
-            </div>
-            <h1 class="hero-title">Build AI Bots.<br><span class="hero-title-gold">Deploy Everywhere.</span></h1>
-            <p class="hero-sub">Create AI bots in minutes. Deploy to Telegram, WhatsApp, Discord, or any
-                website.<br>Monetize with your audience. Earn <strong class="text-gold">$Sharp</strong>.</p>
-            <div class="hero-ctas">
-                <a href="builder.html" class="cta-btn cta-sharp-earn">
-                    🎁 Create Bot &amp; Claim $Sharp
-                </a>
-                <a href="tokenomics.html" class="cta-btn cta-tok">
-                    ∨ &nbsp;View Tokenomics
-                </a>
-            </div>
-            <div class="hero-stats">
-                <div class="hero-stat"><span class="stat-n">12,400+</span><span class="stat-l">Bots Created</span></div>
-                <div class="stat-div"></div>
-                <div class="hero-stat"><span class="stat-n">50+</span><span class="stat-l">Integrations</span></div>
-                <div class="stat-div"></div>
-                <div class="hero-stat"><span class="stat-n">2 min</span><span class="stat-l">To Go Live</span></div>
-                <div class="stat-div"></div>
-                <div class="hero-stat"><span class="stat-n">$0</span><span class="stat-l">To Start</span></div>
-            </div>
-        </section>
+      <!-- COMPARISON -->
+      <section class="section compare-section">
+        <div class="section-head">
+          <h2 class="section-title">Stop Running Bots From a Terminal</h2>
+          <p class="section-sub">
+            Most people run bots on their laptop. It dies when they sleep.
+            That's not a service — that's a hack.
+          </p>
+        </div>
+        <div class="compare-grid">
+          <div class="glass-card compare-card compare-bad">
+            <div class="compare-label red">THE OLD WAY</div>
+            <ul>
+              <li>
+                <span class="x">✕</span>SSH into server, run command manually
+              </li>
+              <li><span class="x">✕</span>Bot dies when terminal closes</li>
+              <li><span class="x">✕</span>No monitoring or alerts</li>
+              <li><span class="x">✕</span>One bot per session</li>
+              <li><span class="x">✕</span>No analytics</li>
+              <li><span class="x">✕</span>Config files and env vars</li>
+            </ul>
+          </div>
+          <div class="glass-card compare-card compare-good">
+            <div class="compare-label green">THE SHARP AI WAY</div>
+            <ul>
+              <li><span class="ck">✓</span>Click "Create" — live in seconds</li>
+              <li>
+                <span class="ck">✓</span>Runs 24/7 on cloud infrastructure
+              </li>
+              <li>
+                <span class="ck">✓</span>Health monitoring &amp; auto-restart
+              </li>
+              <li>
+                <span class="ck">✓</span>Manage 100 bots from one dashboard
+              </li>
+              <li>
+                <span class="ck">✓</span>Built-in analytics &amp; insights
+              </li>
+              <li><span class="ck">✓</span>Visual config — no code needed</li>
+            </ul>
+          </div>
+        </div>
+      </section>
 
-        <!-- COMPARISON -->
-        <section class="section compare-section">
-            <div class="section-head">
-                <h2 class="section-title">Stop Running Bots From a Terminal</h2>
-                <p class="section-sub">Most people run bots on their laptop. It dies when they sleep. That's not a
-                    service — that's a hack.</p>
+      <!-- THREE STEPS -->
+      <section class="section steps-section">
+        <div class="section-head">
+          <h2 class="section-title">Three Steps to Live</h2>
+        </div>
+        <div class="steps-grid">
+          <div class="glass-card step-card">
+            <div class="step-icon">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="white"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <line x1="9" y1="12" x2="15" y2="12" />
+                <line x1="12" y1="9" x2="12" y2="15" />
+              </svg>
             </div>
-            <div class="compare-grid">
-                <div class="glass-card compare-card compare-bad">
-                    <div class="compare-label red">THE OLD WAY</div>
-                    <ul>
-                        <li><span class="x">✕</span>SSH into server, run command manually</li>
-                        <li><span class="x">✕</span>Bot dies when terminal closes</li>
-                        <li><span class="x">✕</span>No monitoring or alerts</li>
-                        <li><span class="x">✕</span>One bot per session</li>
-                        <li><span class="x">✕</span>No analytics</li>
-                        <li><span class="x">✕</span>Config files and env vars</li>
-                    </ul>
-                </div>
-                <div class="glass-card compare-card compare-good">
-                    <div class="compare-label green">THE SHARP AI WAY</div>
-                    <ul>
-                        <li><span class="ck">✓</span>Click "Create" — live in seconds</li>
-                        <li><span class="ck">✓</span>Runs 24/7 on cloud infrastructure</li>
-                        <li><span class="ck">✓</span>Health monitoring &amp; auto-restart</li>
-                        <li><span class="ck">✓</span>Manage 100 bots from one dashboard</li>
-                        <li><span class="ck">✓</span>Built-in analytics &amp; insights</li>
-                        <li><span class="ck">✓</span>Visual config — no code needed</li>
-                    </ul>
-                </div>
+            <div class="step-num">STEP 01</div>
+            <h3>Create Your Bot</h3>
+            <p>
+              Name it, pick an AI model, write a system prompt. Takes 2 minutes.
+              No code.
+            </p>
+          </div>
+          <div class="step-arr">→</div>
+          <div class="glass-card step-card">
+            <div class="step-icon">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="white"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path
+                  d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"
+                />
+              </svg>
             </div>
-        </section>
+            <div class="step-num">STEP 02</div>
+            <h3>Connect a Channel</h3>
+            <p>
+              Deploy to Telegram, WhatsApp, Discord — or embed on your website
+              with one line of code.
+            </p>
+          </div>
+          <div class="step-arr">→</div>
+          <div class="glass-card step-card">
+            <div class="step-icon">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="white"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              >
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                <polyline points="17 6 23 6 23 12" />
+              </svg>
+            </div>
+            <div class="step-num">STEP 03</div>
+            <h3>Go Live &amp; Earn</h3>
+            <p>
+              Your bot runs 24/7. Charge end users, sell templates, earn $Sharp.
+            </p>
+          </div>
+        </div>
+      </section>
 
-        <!-- THREE STEPS -->
-        <section class="section steps-section">
-            <div class="section-head">
-                <h2 class="section-title">Three Steps to Live</h2>
-            </div>
-            <div class="steps-grid">
-                <div class="glass-card step-card">
-                    <div class="step-icon">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"
-                            stroke-linecap="round">
-                            <rect x="3" y="3" width="18" height="18" rx="4" />
-                            <line x1="9" y1="12" x2="15" y2="12" />
-                            <line x1="12" y1="9" x2="12" y2="15" />
-                        </svg>
-                    </div>
-                    <div class="step-num">STEP 01</div>
-                    <h3>Create Your Bot</h3>
-                    <p>Name it, pick an AI model, write a system prompt. Takes 2 minutes. No code.</p>
-                </div>
-                <div class="step-arr">→</div>
-                <div class="glass-card step-card">
-                    <div class="step-icon">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"
-                            stroke-linecap="round">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="2" y1="12" x2="22" y2="12" />
-                            <path
-                                d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-                        </svg>
-                    </div>
-                    <div class="step-num">STEP 02</div>
-                    <h3>Connect a Channel</h3>
-                    <p>Deploy to Telegram, WhatsApp, Discord — or embed on your website with one line of code.</p>
-                </div>
-                <div class="step-arr">→</div>
-                <div class="glass-card step-card">
-                    <div class="step-icon">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"
-                            stroke-linecap="round">
-                            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                            <polyline points="17 6 23 6 23 12" />
-                        </svg>
-                    </div>
-                    <div class="step-num">STEP 03</div>
-                    <h3>Go Live &amp; Earn</h3>
-                    <p>Your bot runs 24/7. Charge end users, sell templates, earn $Sharp.</p>
-                </div>
-            </div>
-        </section>
+      <!-- FEATURES -->
+      <section class="section features-section">
+        <div class="section-head">
+          <h2 class="section-title">Everything You Need</h2>
+          <p class="section-sub">
+            From creation to monetization — one platform.
+          </p>
+        </div>
+        <div class="features-grid">
+          <div class="glass-card feat-card">
+            <div class="feat-icon">💬</div>
+            <h3>Multi-Channel</h3>
+            <p>
+              One bot, every platform. Telegram, WhatsApp, Discord, Slack,
+              websites.
+            </p>
+          </div>
+          <div class="glass-card feat-card">
+            <div class="feat-icon">⭐</div>
+            <h3>AI Included</h3>
+            <p>
+              Claude, GPT, or bring your own key. 20 free messages/day, then
+              $0.003 each.
+            </p>
+          </div>
+          <div class="glass-card feat-card">
+            <div class="feat-icon">🌐</div>
+            <h3>Embeddable Widget</h3>
+            <p>
+              One script tag. Chat bubble on any website. Mobile-responsive.
+            </p>
+          </div>
+          <div class="glass-card feat-card">
+            <div class="feat-icon">💳</div>
+            <h3>Pay Per Use</h3>
+            <p>
+              No subscriptions. Prepaid balance. Bots pause at $0. Top up
+              anytime.
+            </p>
+          </div>
+          <div class="glass-card feat-card">
+            <div class="feat-icon">📈</div>
+            <h3>Bot Marketplace</h3>
+            <p>Buy proven templates. Sell your own. Earn from every install.</p>
+          </div>
+          <div class="glass-card feat-card">
+            <div class="feat-icon">🔒</div>
+            <h3>$Sharp Token</h3>
+            <p>
+              Hold to unlock tiers. Earn from popular bots. The AI bot economy.
+            </p>
+          </div>
+        </div>
+      </section>
 
-        <!-- FEATURES -->
-        <section class="section features-section">
-            <div class="section-head">
-                <h2 class="section-title">Everything You Need</h2>
-                <p class="section-sub">From creation to monetization — one platform.</p>
-            </div>
-            <div class="features-grid">
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">💬</div>
-                    <h3>Multi-Channel</h3>
-                    <p>One bot, every platform. Telegram, WhatsApp, Discord, Slack, websites.</p>
-                </div>
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">⭐</div>
-                    <h3>AI Included</h3>
-                    <p>Claude, GPT, or bring your own key. 20 free messages/day, then $0.003 each.</p>
-                </div>
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">🌐</div>
-                    <h3>Embeddable Widget</h3>
-                    <p>One script tag. Chat bubble on any website. Mobile-responsive.</p>
-                </div>
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">💳</div>
-                    <h3>Pay Per Use</h3>
-                    <p>No subscriptions. Prepaid balance. Bots pause at $0. Top up anytime.</p>
-                </div>
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">📈</div>
-                    <h3>Bot Marketplace</h3>
-                    <p>Buy proven templates. Sell your own. Earn from every install.</p>
-                </div>
-                <div class="glass-card feat-card">
-                    <div class="feat-icon">🔒</div>
-                    <h3>$Sharp Token</h3>
-                    <p>Hold to unlock tiers. Earn from popular bots. The AI bot economy.</p>
-                </div>
-            </div>
-        </section>
+      <!-- INTEGRATIONS -->
+      <section class="section integrations-section">
+        <h2 class="s-title">Connect Anywhere</h2>
+        <p class="s-sub">One bot. Every channel your users are on.</p>
+        <div class="int-tags">
+          <span class="int-tag">✈️ Telegram</span>
+          <span class="int-tag">💬 WhatsApp</span>
+          <span class="int-tag">🎮 Discord</span>
+          <span class="int-tag">⚡ Slack</span>
+          <span class="int-tag">🌐 WebChat</span>
+          <span class="int-tag">🔒 Signal</span>
+          <span class="int-tag">📧 Gmail</span>
+          <span class="int-tag">🐙 GitHub</span>
+          <span class="int-tag">📅 Calendar</span>
+          <span class="int-tag">📝 Notion</span>
+          <span
+            class="int-tag int-more"
+            onclick="showToast('50+ integrations coming!', 'info', '🔌')"
+            >+ 50 more</span
+          >
+        </div>
+      </section>
 
-        <!-- INTEGRATIONS -->
-        <section class="section integrations-section">
-            <h2 class="s-title">Connect Anywhere</h2>
-            <p class="s-sub">One bot. Every channel your users are on.</p>
-            <div class="int-tags">
-                <span class="int-tag">✈️ Telegram</span>
-                <span class="int-tag">💬 WhatsApp</span>
-                <span class="int-tag">🎮 Discord</span>
-                <span class="int-tag">⚡ Slack</span>
-                <span class="int-tag">🌐 WebChat</span>
-                <span class="int-tag">🔒 Signal</span>
-                <span class="int-tag">📧 Gmail</span>
-                <span class="int-tag">🐙 GitHub</span>
-                <span class="int-tag">📅 Calendar</span>
-                <span class="int-tag">📝 Notion</span>
-                <span class="int-tag int-more" onclick="showToast('50+ integrations coming!','info','🔌')">+ 50
-                    more</span>
-            </div>
-        </section>
+      <!-- PRICING -->
+      <section class="section pricing-landing-section">
+        <div class="section-head">
+          <h2 class="section-title">Transparent Pricing</h2>
+          <p class="section-sub">
+            Simple balance. No subscriptions. Pay as you go.
+          </p>
+        </div>
+        <div class="pricing-card">
+          <div class="pricing-row">
+            <span class="pr-item">AI messages</span
+            ><span class="pr-val"
+              ><strong>$0.003</strong
+              ><span class="pr-note">/msg (20/day free)</span></span
+            >
+          </div>
+          <div class="pricing-row">
+            <span class="pr-item">Bot hosting</span
+            ><span class="pr-val"
+              ><strong class="text-green">Free</strong
+              ><span class="pr-note">always</span></span
+            >
+          </div>
+          <div class="pricing-row">
+            <span class="pr-item">All channels</span
+            ><span class="pr-val"
+              ><strong class="text-green">Free</strong
+              ><span class="pr-note"
+                >Telegram, Discord, Slack, WebChat</span
+              ></span
+            >
+          </div>
+          <div class="pricing-row no-border">
+            <span class="pr-item">BYOK</span
+            ><span class="pr-val"
+              ><strong>Unlimited</strong
+              ><span class="pr-note">zero markup</span></span
+            >
+          </div>
+          <div class="pricing-footer">
+            <span class="pr-tag">✦ Free to create &amp; test</span>
+            <span class="pr-tag">✦ Balance never expires</span>
+            <span class="pr-tag">✦ Bots pause at $0</span>
+          </div>
+        </div>
+      </section>
 
-        <!-- PRICING -->
-        <section class="section pricing-landing-section">
-            <div class="section-head">
-                <h2 class="section-title">Transparent Pricing</h2>
-                <p class="section-sub">Simple balance. No subscriptions. Pay as you go.</p>
+      <!-- EARN $Sharp -->
+      <section class="section sharp-section" id="sharp">
+        <div class="sharp-inner">
+          <div class="sharp-left">
+            <div class="sharp-badge">🎁</div>
+            <h2>Earn 100 <span class="text-gold">$Sharp</span> Free</h2>
+            <p class="sharp-small">First 10,000 bot creators only</p>
+            <p class="sharp-desc">
+              Complete 5 simple tasks and earn 100 $Sharp — no purchase
+              required. Connect your Phantom wallet and receive tokens instantly
+              on Solana.
+            </p>
+            <div class="sharp-tasks">
+              <div class="sharp-task">
+                <span class="tn">1.</span
+                ><a href="builder.html" class="tl" onclick="markTask(1)"
+                  >Create a Bot</a
+                ><span class="tc" id="fc1">○</span>
+              </div>
+              <div class="sharp-task">
+                <span class="tn">2.</span
+                ><span class="tl" onclick="openWalletModal()"
+                  >Connect Wallet</span
+                ><span class="tc" id="fc2">○</span>
+              </div>
+              <div class="sharp-task">
+                <span class="tn">3.</span
+                ><a
+                  href="https://t.me"
+                  target="_blank"
+                  class="tl"
+                  onclick="markTask(3)"
+                  >Join Telegram</a
+                ><span class="tc" id="fc3">○</span>
+              </div>
+              <div class="sharp-task">
+                <span class="tn">4.</span
+                ><a
+                  href="https://x.com"
+                  target="_blank"
+                  class="tl"
+                  onclick="markTask(4)"
+                  >Follow on X</a
+                ><span class="tc" id="fc4">○</span>
+              </div>
+              <div class="sharp-task">
+                <span class="tn">5.</span
+                ><span class="tl" onclick="tweetBotLink()">Tweet Bot Link</span
+                ><span class="tc" id="fc5">○</span>
+              </div>
             </div>
-            <div class="pricing-card">
-                <div class="pricing-row"><span class="pr-item">AI messages</span><span
-                        class="pr-val"><strong>$0.003</strong><span class="pr-note">/msg (20/day free)</span></span>
-                </div>
-                <div class="pricing-row"><span class="pr-item">Bot hosting</span><span class="pr-val"><strong
-                            class="text-green">Free</strong><span class="pr-note">always</span></span></div>
-                <div class="pricing-row"><span class="pr-item">All channels</span><span class="pr-val"><strong
-                            class="text-green">Free</strong><span class="pr-note">Telegram, Discord, Slack,
-                            WebChat</span></span></div>
-                <div class="pricing-row no-border"><span class="pr-item">BYOK</span><span
-                        class="pr-val"><strong>Unlimited</strong><span class="pr-note">zero markup</span></span></div>
-                <div class="pricing-footer">
-                    <span class="pr-tag">✦ Free to create &amp; test</span>
-                    <span class="pr-tag">✦ Balance never expires</span>
-                    <span class="pr-tag">✦ Bots pause at $0</span>
-                </div>
+            <div
+              style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px"
+            >
+              <button class="cta-btn cta-sharp-earn" onclick="claimSharp()">
+                🎁 Claim $Sharp →
+              </button>
+              <a href="tokenomics.html" class="cta-btn cta-tok"
+                >∨ &nbsp;Full Tokenomics</a
+              >
             </div>
-        </section>
+          </div>
+          <div class="sharp-right">
+            <div class="sharp-stat-box">
+              <div class="fstat-label">Claims</div>
+              <div class="fstat-big" id="claimsCount">0 / 10,000</div>
+              <div class="sharp-bar">
+                <div class="sharp-bar-fill" id="claimsBar"></div>
+              </div>
+              <p class="fstat-note">
+                10,000 spots remaining<br />1,000,000 $Sharp allocated (0.1%)
+              </p>
+            </div>
+            <div class="token-sale-box">
+              <div class="ts-title">Token Sale — Three Rounds</div>
+              <div class="ts-row">
+                <span>R1 Seed</span><span class="text-gold">$0.005</span>
+              </div>
+              <div class="ts-row">
+                <span>R2 Community</span
+                ><span class="text-gold">$0.005–0.01</span>
+              </div>
+              <div class="ts-row">
+                <span>R3 Public</span><span class="text-gold">$0.01–0.05</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-        <!-- EARN $Sharp -->
-        <section class="section sharp-section" id="sharp">
-            <div class="sharp-inner">
-                <div class="sharp-left">
-                    <div class="sharp-badge">🎁</div>
-                    <h2>Earn 100 <span class="text-gold">$Sharp</span> Free</h2>
-                    <p class="sharp-small">First 10,000 bot creators only</p>
-                    <p class="sharp-desc">Complete 5 simple tasks and earn 100 $Sharp — no purchase required. Connect
-                        your Phantom wallet and receive tokens instantly on Solana.</p>
-                    <div class="sharp-tasks">
-                        <div class="sharp-task"><span class="tn">1.</span><a href="builder.html" class="tl"
-                                onclick="markTask(1)">Create a Bot</a><span class="tc" id="fc1">○</span></div>
-                        <div class="sharp-task"><span class="tn">2.</span><span class="tl"
-                                onclick="openWalletModal()">Connect Wallet</span><span class="tc" id="fc2">○</span>
-                        </div>
-                        <div class="sharp-task"><span class="tn">3.</span><a href="https://t.me" target="_blank"
-                                class="tl" onclick="markTask(3)">Join Telegram</a><span class="tc" id="fc3">○</span>
-                        </div>
-                        <div class="sharp-task"><span class="tn">4.</span><a href="https://x.com" target="_blank"
-                                class="tl" onclick="markTask(4)">Follow on X</a><span class="tc" id="fc4">○</span></div>
-                        <div class="sharp-task"><span class="tn">5.</span><span class="tl"
-                                onclick="tweetBotLink()">Tweet Bot Link</span><span class="tc" id="fc5">○</span></div>
-                    </div>
-                    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">
-                        <button class="cta-btn cta-sharp-earn" onclick="claimSharp()">🎁 Claim $Sharp →</button>
-                        <a href="tokenomics.html" class="cta-btn cta-tok">∨ &nbsp;Full Tokenomics</a>
-                    </div>
-                </div>
-                <div class="sharp-right">
-                    <div class="sharp-stat-box">
-                        <div class="fstat-label">Claims</div>
-                        <div class="fstat-big" id="claimsCount">0 / 10,000</div>
-                        <div class="sharp-bar">
-                            <div class="sharp-bar-fill" id="claimsBar"></div>
-                        </div>
-                        <p class="fstat-note">10,000 spots remaining<br>1,000,000 $Sharp allocated (0.1%)</p>
-                    </div>
-                    <div class="token-sale-box">
-                        <div class="ts-title">Token Sale — Three Rounds</div>
-                        <div class="ts-row"><span>R1 Seed</span><span class="text-gold">$0.005</span></div>
-                        <div class="ts-row"><span>R2 Community</span><span class="text-gold">$0.005–0.01</span></div>
-                        <div class="ts-row"><span>R3 Public</span><span class="text-gold">$0.01–0.05</span></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- FINAL CTA -->
-        <section class="final-cta-section">
-            <div class="section-head">
-                <h2 class="final-title">Start Building <span class="final-line2">Sharp AI</span></h2>
-                <p class="section-sub">Join 12,000+ creators building the future of AI commerce.</p>
-            </div>
-            <a href="builder.html" class="cta-btn cta-primary cta-xl">Start Building — Free →</a>
-            <p class="final-note">No credit card. No subscription. Build first, pay later.</p>
-        </section>
-
+      <!-- FINAL CTA -->
+      <section class="final-cta-section">
+        <div class="section-head">
+          <h2 class="final-title">
+            Start Building <span class="final-line2">Sharp AI</span>
+          </h2>
+          <p class="section-sub">
+            Join 12,000+ creators building the future of AI commerce.
+          </p>
+        </div>
+        <a href="builder.html" class="cta-btn cta-primary cta-xl"
+          >Start Building — Free →</a
+        >
+        <p class="final-note">
+          No credit card. No subscription. Build first, pay later.
+        </p>
+      </section>
     </main>
 
     <!-- Wallet Modal -->
-    <div class="modal-overlay" id="walletModal" onclick="if(event.target===this)closeWallet()">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3>Connect Wallet</h3><button class="modal-close" onclick="closeWallet()">✕</button>
-            </div>
-            <p class="modal-desc">Connect your Solana wallet to earn $Sharp and unlock features.</p>
-            <div class="wallet-options">
-                <button class="wallet-opt" onclick="connectWallet('Phantom')">👻 Phantom</button>
-                <button class="wallet-opt" onclick="connectWallet('Solflare')">🌟 Solflare</button>
-                <button class="wallet-opt" onclick="connectWallet('WalletConnect')">🔗 WalletConnect</button>
-            </div>
+    <div
+      class="modal-overlay"
+      id="walletModal"
+      onclick="if (event.target === this) closeWallet();"
+    >
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3>Connect Wallet</h3>
+          <button class="modal-close" onclick="closeWallet()">✕</button>
         </div>
+        <p class="modal-desc">
+          Connect your Solana wallet to earn $Sharp and unlock features.
+        </p>
+        <div class="wallet-options">
+          <button class="wallet-opt" onclick="connectWallet('Phantom')">
+            👻 Phantom
+          </button>
+          <button class="wallet-opt" onclick="connectWallet('Solflare')">
+            🌟 Solflare
+          </button>
+          <button class="wallet-opt" onclick="connectWallet('WalletConnect')">
+            🔗 WalletConnect
+          </button>
+        </div>
+      </div>
     </div>
     <div id="toastContainer" class="toast-container"></div>
 
-        <script src="animation.js" defer></script>
+    <script src="animation.js" defer></script>
     <script>
-        'use strict';
+      "use strict";
 
-        const completedTasks = new Set(JSON.parse(localStorage.getItem('sharp-tasks') || '[]'));
-        let claimsCount = parseInt(localStorage.getItem('sharp-claims') || '0', 10);
+      const completedTasks = new Set(
+        JSON.parse(localStorage.getItem("sharp-tasks") || "[]"),
+      );
+      let claimsCount = parseInt(
+        localStorage.getItem("sharp-claims") || "0",
+        10,
+      );
 
-        function updateNavOnScroll() {
-            const nav = document.getElementById('platNav');
-            if (!nav) return;
-            if (window.scrollY > 20) {
-                nav.style.background = 'rgba(1, 1, 3, 0.98)';
-                nav.style.height = '64px';
-                nav.style.borderBottomColor = 'rgba(250, 204, 21, 0.25)';
-                return;
-            }
-            nav.style.background = 'rgba(1, 1, 3, 0.94)';
-            nav.style.height = '72px';
-            nav.style.borderBottomColor = 'rgba(250, 204, 21, 0.12)';
+      function updateNavOnScroll() {
+        const nav = document.getElementById("platNav");
+        if (!nav) return;
+        if (window.scrollY > 20) {
+          nav.style.background = "rgba(1, 1, 3, 0.98)";
+          nav.style.height = "64px";
+          nav.style.borderBottomColor = "rgba(250, 204, 21, 0.25)";
+          return;
+        }
+        nav.style.background = "rgba(1, 1, 3, 0.94)";
+        nav.style.height = "72px";
+        nav.style.borderBottomColor = "rgba(250, 204, 21, 0.12)";
+      }
+
+      function syncUI() {
+        completedTasks.forEach((n) => {
+          const el = document.getElementById(`fc${n}`);
+          if (!el) return;
+          el.textContent = "\u2713";
+          el.style.color = "#10b981";
+        });
+        document.getElementById("claimsCount").textContent =
+          `${claimsCount} / 10,000`;
+        document.getElementById("claimsBar").style.width =
+          `${Math.min(claimsCount / 100, 100)}%`;
+      }
+
+      window.showToast = function (msg, type = "info", icon = "\u2139") {
+        let container = document.getElementById("toastContainer");
+        if (!container) {
+          container = document.createElement("div");
+          container.id = "toastContainer";
+          container.className = "toast-container";
+          document.body.appendChild(container);
         }
 
-        function syncUI() {
-            completedTasks.forEach((n) => {
-                const el = document.getElementById(`fc${n}`);
-                if (!el) return;
-                el.textContent = '\u2713';
-                el.style.color = '#10b981';
-            });
-            document.getElementById('claimsCount').textContent = `${claimsCount} / 10,000`;
-            document.getElementById('claimsBar').style.width = `${Math.min(claimsCount / 100, 100)}%`;
+        const toast = document.createElement("div");
+        toast.className = `toast ${type}`;
+        toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${msg}</span>`;
+        container.appendChild(toast);
+
+        setTimeout(() => toast.classList.add("show"), 10);
+        setTimeout(() => {
+          toast.classList.remove("show");
+          setTimeout(() => toast.remove(), 400);
+        }, 3500);
+      };
+
+      window.toggleMobileNav = function () {
+        document.getElementById("navLinks")?.classList.toggle("open");
+      };
+
+      window.markTask = function (n) {
+        if (completedTasks.has(n)) return;
+        completedTasks.add(n);
+        localStorage.setItem(
+          "sharp-tasks",
+          JSON.stringify([...completedTasks]),
+        );
+        const el = document.getElementById(`fc${n}`);
+        if (!el) return;
+        el.textContent = "\u2713";
+        el.style.color = "#10b981";
+      };
+
+      window.claimSharp = function () {
+        if (completedTasks.size < 3) {
+          showToast("Complete 3+ tasks first!", "error", "\u26a0");
+          return;
         }
+        claimsCount += 1;
+        localStorage.setItem("sharp-claims", String(claimsCount));
+        document.getElementById("claimsCount").textContent =
+          `${claimsCount} / 10,000`;
+        document.getElementById("claimsBar").style.width =
+          `${Math.min(claimsCount / 100, 100)}%`;
+        showToast("$Sharp claimed! Processing on Solana", "success", "\u2713");
+      };
 
-        window.showToast = function (msg, type = 'info', icon = '\u2139') {
-            let container = document.getElementById('toastContainer');
-            if (!container) {
-                container = document.createElement('div');
-                container.id = 'toastContainer';
-                container.className = 'toast-container';
-                document.body.appendChild(container);
-            }
+      window.openWalletModal = function () {
+        document.getElementById("walletModal").classList.add("open");
+      };
 
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${msg}</span>`;
-            container.appendChild(toast);
+      window.closeWallet = function () {
+        document.getElementById("walletModal").classList.remove("open");
+      };
 
-            setTimeout(() => toast.classList.add('show'), 10);
-            setTimeout(() => {
-                toast.classList.remove('show');
-                setTimeout(() => toast.remove(), 400);
-            }, 3500);
-        };
+      window.connectWallet = function (name) {
+        closeWallet();
+        markTask(2);
+        showToast(`${name} connected!`, "success", "\u2713");
+      };
 
-        window.toggleMobileNav = function () {
-            document.getElementById('navLinks')?.classList.toggle('open');
-        };
+      window.tweetBotLink = function () {
+        const text = encodeURIComponent(
+          "Just built my AI bot with Sharp AI! #SharpAI $Sharp",
+        );
+        window.open(
+          `https://twitter.com/intent/tweet?text=${text}`,
+          "_blank",
+          "noopener",
+        );
+        markTask(5);
+      };
 
-        window.markTask = function (n) {
-            if (completedTasks.has(n)) return;
-            completedTasks.add(n);
-            localStorage.setItem('sharp-tasks', JSON.stringify([...completedTasks]));
-            const el = document.getElementById(`fc${n}`);
-            if (!el) return;
-            el.textContent = '\u2713';
-            el.style.color = '#10b981';
-        };
-
-        window.claimSharp = function () {
-            if (completedTasks.size < 3) {
-                showToast('Complete 3+ tasks first!', 'error', '\u26a0');
-                return;
-            }
-            claimsCount += 1;
-            localStorage.setItem('sharp-claims', String(claimsCount));
-            document.getElementById('claimsCount').textContent = `${claimsCount} / 10,000`;
-            document.getElementById('claimsBar').style.width = `${Math.min(claimsCount / 100, 100)}%`;
-            showToast('$Sharp claimed! Processing on Solana', 'success', '\u2713');
-        };
-
-        window.openWalletModal = function () {
-            document.getElementById('walletModal').classList.add('open');
-        };
-
-        window.closeWallet = function () {
-            document.getElementById('walletModal').classList.remove('open');
-        };
-
-        window.connectWallet = function (name) {
-            closeWallet();
-            markTask(2);
-            showToast(`${name} connected!`, 'success', '\u2713');
-        };
-
-        window.tweetBotLink = function () {
-            const text = encodeURIComponent('Just built my AI bot with Sharp AI! #SharpAI $Sharp');
-            window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank', 'noopener');
-            markTask(5);
-        };
-
-        window.addEventListener('scroll', updateNavOnScroll, { passive: true });
-        updateNavOnScroll();
-        syncUI();
+      window.addEventListener("scroll", updateNavOnScroll, { passive: true });
+      updateNavOnScroll();
+      syncUI();
     </script>
-</body>
-
+  </body>
 </html>

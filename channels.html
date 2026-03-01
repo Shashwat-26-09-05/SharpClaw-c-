@@ -1,458 +1,690 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
+  <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Channels — Sharp AI</title>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <style>
-        /* ── Modern Scanner FX ── */
-        .qr-wrapper {
-            position: relative;
-            margin: 20px auto;
-            width: 270px;
-            height: 270px;
-            background: rgba(255, 255, 255, 0.02);
-            border-radius: 20px;
-            padding: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      /* ── Modern Scanner FX ── */
+      .qr-wrapper {
+        position: relative;
+        margin: 20px auto;
+        width: 270px;
+        height: 270px;
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 20px;
+        padding: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      }
+
+      .qr-scanner-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      .scan-line {
+        width: 100%;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--purple-l),
+          transparent
+        );
+        position: absolute;
+        top: 0;
+        left: 0;
+        animation: scanMove 3s linear infinite;
+        box-shadow: 0 0 15px var(--purple-l);
+      }
+
+      .corner {
+        position: absolute;
+        width: 20px;
+        height: 20px;
+        border: 2px solid var(--purple-l);
+        z-index: 3;
+      }
+
+      .corner-tl {
+        top: 20px;
+        left: 20px;
+        border-right: none;
+        border-bottom: none;
+      }
+
+      .corner-tr {
+        top: 20px;
+        right: 20px;
+        border-left: none;
+        border-bottom: none;
+      }
+
+      .corner-bl {
+        bottom: 20px;
+        left: 20px;
+        border-right: none;
+        border-top: none;
+      }
+
+      .corner-br {
+        bottom: 20px;
+        right: 20px;
+        border-left: none;
+        border-top: none;
+      }
+
+      @keyframes scanMove {
+        0% {
+          top: 0%;
+          opacity: 0;
         }
 
-        .qr-scanner-overlay {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            z-index: 2;
+        5% {
+          opacity: 1;
         }
 
-        .scan-line {
-            width: 100%;
-            height: 2px;
-            background: linear-gradient(90deg, transparent, var(--purple-l), transparent);
-            position: absolute;
-            top: 0;
-            left: 0;
-            animation: scanMove 3s linear infinite;
-            box-shadow: 0 0 15px var(--purple-l);
+        95% {
+          opacity: 1;
         }
 
-        .corner {
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            border: 2px solid var(--purple-l);
-            z-index: 3;
+        100% {
+          top: 100%;
+          opacity: 0;
         }
+      }
 
-        .corner-tl {
-            top: 20px;
-            left: 20px;
-            border-right: none;
-            border-bottom: none;
+      .qr-image-fit {
+        width: 220px;
+        height: 220px;
+        background: #fff;
+        padding: 8px;
+        border-radius: 12px;
+        transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .connected-state .qr-image-fit {
+        transform: scale(0) rotate(180deg);
+        opacity: 0;
+      }
+
+      .success-portal {
+        position: absolute;
+        font-size: 80px;
+        transform: scale(0);
+        transition: 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      .connected-state .success-portal {
+        transform: scale(1);
+      }
+
+      .redirect-notice {
+        background: rgba(124, 58, 237, 0.1);
+        border: 1px solid rgba(124, 58, 237, 0.2);
+        padding: 12px;
+        border-radius: 10px;
+        margin-top: 15px;
+        font-size: 13px;
+        display: none;
+        animation: slideUp 0.4s ease;
+      }
+
+      .pairing-code-display {
+        display: none;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        margin: 20px 0;
+        animation: fadeIn 0.5s ease;
+      }
+
+      .code-box {
+        background: rgba(255, 255, 255, 0.05);
+        border: 2px solid var(--purple-l);
+        color: #fff;
+        font-size: 24px;
+        font-weight: 800;
+        padding: 15px 5px;
+        border-radius: 12px;
+        font-family: var(--font-title);
+        text-transform: uppercase;
+        box-shadow: 0 0 15px rgba(124, 58, 237, 0.2);
+      }
+
+      .phone-input-wrap {
+        margin: 20px 0;
+        display: flex;
+        gap: 10px;
+      }
+
+      .phone-input {
+        flex: 1;
+        background: rgba(0, 0, 0, 0.2);
+        border: 1px solid var(--border);
+        padding: 12px 16px;
+        border-radius: 10px;
+        color: #fff;
+        font-family: inherit;
+        outline: none;
+      }
+
+      .phone-input:focus {
+        border-color: var(--purple-l);
+      }
+
+      .loader-spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid rgba(124, 58, 237, 0.2);
+        border-top-color: var(--purple-l);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        100% {
+          transform: rotate(360deg);
         }
-
-        .corner-tr {
-            top: 20px;
-            right: 20px;
-            border-left: none;
-            border-bottom: none;
-        }
-
-        .corner-bl {
-            bottom: 20px;
-            left: 20px;
-            border-right: none;
-            border-top: none;
-        }
-
-        .corner-br {
-            bottom: 20px;
-            right: 20px;
-            border-left: none;
-            border-top: none;
-        }
-
-        @keyframes scanMove {
-            0% {
-                top: 0%;
-                opacity: 0;
-            }
-
-            5% {
-                opacity: 1;
-            }
-
-            95% {
-                opacity: 1;
-            }
-
-            100% {
-                top: 100%;
-                opacity: 0;
-            }
-        }
-
-        .qr-image-fit {
-            width: 220px;
-            height: 220px;
-            background: #fff;
-            padding: 8px;
-            border-radius: 12px;
-            transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .connected-state .qr-image-fit {
-            transform: scale(0) rotate(180deg);
-            opacity: 0;
-        }
-
-        .success-portal {
-            position: absolute;
-            font-size: 80px;
-            transform: scale(0);
-            transition: 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        .connected-state .success-portal {
-            transform: scale(1);
-        }
-
-        .redirect-notice {
-            background: rgba(124, 58, 237, 0.1);
-            border: 1px solid rgba(124, 58, 237, 0.2);
-            padding: 12px;
-            border-radius: 10px;
-            margin-top: 15px;
-            font-size: 13px;
-            display: none;
-            animation: slideUp 0.4s ease;
-        }
-
-        .pairing-code-display {
-            display: none;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 10px;
-            margin: 20px 0;
-            animation: fadeIn 0.5s ease;
-        }
-
-        .code-box {
-            background: rgba(255, 255, 255, 0.05);
-            border: 2px solid var(--purple-l);
-            color: #fff;
-            font-size: 24px;
-            font-weight: 800;
-            padding: 15px 5px;
-            border-radius: 12px;
-            font-family: var(--font-title);
-            text-transform: uppercase;
-            box-shadow: 0 0 15px rgba(124, 58, 237, 0.2);
-        }
-
-        .phone-input-wrap {
-            margin: 20px 0;
-            display: flex;
-            gap: 10px;
-        }
-
-        .phone-input {
-            flex: 1;
-            background: rgba(0, 0, 0, 0.2);
-            border: 1px solid var(--border);
-            padding: 12px 16px;
-            border-radius: 10px;
-            color: #fff;
-            font-family: inherit;
-            outline: none;
-        }
-
-        .phone-input:focus {
-            border-color: var(--purple-l);
-        }
-
-        .loader-spinner {
-            width: 40px;
-            height: 40px;
-            border: 3px solid rgba(124, 58, 237, 0.2);
-            border-top-color: var(--purple-l);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-            100% {
-                transform: rotate(360deg);
-            }
-        }
+      }
     </style>
     <link rel="stylesheet" href="platform.css" />
     <script src="seo.js"></script>
-</head>
+  </head>
 
-<body>
+  <body>
     <canvas id="space-canvas"></canvas>
     <div id="platformNav"></div>
 
     <div class="channels-wrap">
-        <a href="#" onclick="window.history.back(); return false;"
-            style="color:var(--text-2);font-size:13px;text-decoration:none">← Back</a>
-        <div style="margin:16px 0 8px">
-            <h1 style="font-family:var(--font-title);font-size:28px;font-weight:800" id="channelsTitle">Connect Channels
-            </h1>
-            <p style="color:var(--text-2);font-size:14px;margin-top:4px">Deploy your bot to any platform in seconds.</p>
-        </div>
+      <a
+        href="#"
+        onclick="
+          window.history.back();
+          return false;
+        "
+        style="color: var(--text-2); font-size: 13px; text-decoration: none"
+        >← Back</a
+      >
+      <div style="margin: 16px 0 8px">
+        <h1
+          style="
+            font-family: var(--font-title);
+            font-size: 28px;
+            font-weight: 800;
+          "
+          id="channelsTitle"
+        >
+          Connect Channels
+        </h1>
+        <p style="color: var(--text-2); font-size: 14px; margin-top: 4px">
+          Deploy your bot to any platform in seconds.
+        </p>
+      </div>
 
-        <!-- Bot info strip -->
-        <div id="botStrip"
-            style="display:none;align-items:center;gap:14px;padding:16px 20px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;margin-bottom:28px">
-            <span id="botStripEmoji" style="font-size:28px"></span>
-            <div>
-                <div id="botStripName" style="font-weight:700;font-size:16px"></div>
-                <div id="botStripModel" style="color:var(--text-2);font-size:13px"></div>
-            </div>
-            <a href="#" id="botStripEdit"
-                style="margin-left:auto;color:var(--purple-l);font-size:13px;text-decoration:none">✏️ Edit Bot</a>
+      <!-- Bot info strip -->
+      <div
+        id="botStrip"
+        style="
+          display: none;
+          align-items: center;
+          gap: 14px;
+          padding: 16px 20px;
+          background: var(--bg-card);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          margin-bottom: 28px;
+        "
+      >
+        <span id="botStripEmoji" style="font-size: 28px"></span>
+        <div>
+          <div
+            id="botStripName"
+            style="font-weight: 700; font-size: 16px"
+          ></div>
+          <div
+            id="botStripModel"
+            style="color: var(--text-2); font-size: 13px"
+          ></div>
         </div>
+        <a
+          href="#"
+          id="botStripEdit"
+          style="
+            margin-left: auto;
+            color: var(--purple-l);
+            font-size: 13px;
+            text-decoration: none;
+          "
+          >✏️ Edit Bot</a
+        >
+      </div>
 
-        <div class="channels-grid" id="channelsGrid"></div>
+      <div class="channels-grid" id="channelsGrid"></div>
     </div>
 
     <!-- WhatsApp QR Modal (Modern Scanner Edition) -->
-    <div class="modal-overlay" id="waModal" onclick="if(event.target===this)closeWA()">
-        <div class="modal-box" style="max-width:480px; text-align:center; padding: 40px">
-            <div class="modal-header" style="margin-bottom: 24px">
-                <div style="display:flex;align-items:center;gap:12px">
-                    <span style="font-size:28px">💬</span>
-                    <h3 style="margin:0; font-size: 24px">Link WhatsApp Engine</h3>
-                </div>
-                <button class="modal-close" onclick="closeWA()">✕</button>
-            </div>
-
-            <p id="waMainDesc" style="color:var(--text-2); font-size:14px; line-height: 1.6">
-                Scan this "Universal Engine QR" using your <strong>WhatsApp App → Linked Devices</strong>
-                to initialize your AI agent on this number.
-            </p>
-
-            <div id="waMethodToggle" style="margin-bottom: 20px;">
-                <button class="cta-btn cta-ghost" id="btnPairMobile" onclick="toggleWAMethod('pair')"
-                    style="padding: 6px 12px; font-size: 11px">Link with Phone Number instead</button>
-                <button class="cta-btn cta-ghost" id="btnPairQr" onclick="toggleWAMethod('qr')"
-                    style="padding: 6px 12px; font-size: 11px; display: none">Back to QR Code</button>
-            </div>
-
-            <div class="qr-wrapper" id="waQrWrapper">
-                <div class="qr-scanner-overlay" id="waScannerOverlay" style="display:none;">
-                    <div class="scan-line"></div>
-                    <div class="corner corner-tl"></div>
-                    <div class="corner corner-tr"></div>
-                    <div class="corner corner-bl"></div>
-                    <div class="corner corner-br"></div>
-                </div>
-
-                <div id="waQrContainer" class="qr-image-fit">
-                    <div class="typing-dots"><span></span><span></span><span></span></div>
-                </div>
-
-                <div id="waPairingDisplay" class="pairing-code-display">
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                    <div class="code-box">—</div>
-                </div>
-
-                <div class="success-portal">✅</div>
-            </div>
-
-            <div id="waPhoneInputWrap" class="phone-input-wrap" style="display: none;">
-                <input type="text" id="waPhoneNumber" class="phone-input" placeholder="+1234567890">
-                <button class="cta-btn cta-primary" onclick="requestPairCode()">Get Code</button>
-            </div>
-
-            <div id="waStatusBox"
-                style="background:rgba(255,255,255,0.03); padding:16px; border-radius:12px; border:1px solid rgba(255,255,255,0.05)">
-                <p id="waStatusText" style="color:var(--text-2); font-size:13px; font-weight: 600; margin:0">
-                    Initializing secure session...</p>
-                <div id="waRedirectMsg" class="redirect-notice">
-                    🚀 <strong>Success!</strong> Redirecting to your bot messenger...
-                </div>
-            </div>
-
-            <button class="cta-btn cta-ghost" onclick="closeWA()" style="width:100%; margin-top: 24px">Close
-                Window</button>
+    <div
+      class="modal-overlay"
+      id="waModal"
+      onclick="if (event.target === this) closeWA();"
+    >
+      <div
+        class="modal-box"
+        style="max-width: 480px; text-align: center; padding: 40px"
+      >
+        <div class="modal-header" style="margin-bottom: 24px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span style="font-size: 28px">💬</span>
+            <h3 style="margin: 0; font-size: 24px">Link WhatsApp Engine</h3>
+          </div>
+          <button class="modal-close" onclick="closeWA()">✕</button>
         </div>
+
+        <p
+          id="waMainDesc"
+          style="color: var(--text-2); font-size: 14px; line-height: 1.6"
+        >
+          Scan this "Universal Engine QR" using your
+          <strong>WhatsApp App → Linked Devices</strong>
+          to initialize your AI agent on this number.
+        </p>
+
+        <div id="waMethodToggle" style="margin-bottom: 20px">
+          <button
+            class="cta-btn cta-ghost"
+            id="btnPairMobile"
+            onclick="toggleWAMethod('pair')"
+            style="padding: 6px 12px; font-size: 11px"
+          >
+            Link with Phone Number instead
+          </button>
+          <button
+            class="cta-btn cta-ghost"
+            id="btnPairQr"
+            onclick="toggleWAMethod('qr')"
+            style="padding: 6px 12px; font-size: 11px; display: none"
+          >
+            Back to QR Code
+          </button>
+        </div>
+
+        <div class="qr-wrapper" id="waQrWrapper">
+          <div
+            class="qr-scanner-overlay"
+            id="waScannerOverlay"
+            style="display: none"
+          >
+            <div class="scan-line"></div>
+            <div class="corner corner-tl"></div>
+            <div class="corner corner-tr"></div>
+            <div class="corner corner-bl"></div>
+            <div class="corner corner-br"></div>
+          </div>
+
+          <div id="waQrContainer" class="qr-image-fit">
+            <div class="typing-dots">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <div id="waPairingDisplay" class="pairing-code-display">
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+            <div class="code-box">—</div>
+          </div>
+
+          <div class="success-portal">✅</div>
+        </div>
+
+        <div
+          id="waPhoneInputWrap"
+          class="phone-input-wrap"
+          style="display: none"
+        >
+          <input
+            type="text"
+            id="waPhoneNumber"
+            class="phone-input"
+            placeholder="+1234567890"
+          />
+          <button class="cta-btn cta-primary" onclick="requestPairCode()">
+            Get Code
+          </button>
+        </div>
+
+        <div
+          id="waStatusBox"
+          style="
+            background: rgba(255, 255, 255, 0.03);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+          "
+        >
+          <p
+            id="waStatusText"
+            style="
+              color: var(--text-2);
+              font-size: 13px;
+              font-weight: 600;
+              margin: 0;
+            "
+          >
+            Initializing secure session...
+          </p>
+          <div id="waRedirectMsg" class="redirect-notice">
+            🚀 <strong>Success!</strong> Redirecting to your bot messenger...
+          </div>
+        </div>
+
+        <button
+          class="cta-btn cta-ghost"
+          onclick="closeWA()"
+          style="width: 100%; margin-top: 24px"
+        >
+          Close Window
+        </button>
+      </div>
     </div>
 
     <!-- WhatsApp Share Modal -->
-    <div class="modal-overlay" id="waShareModal" onclick="if(event.target===this)closeWAShare()">
-        <div class="modal-box" style="max-width:400px; text-align:center; padding: 40px">
-            <div class="modal-header" style="margin-bottom: 24px; justify-content: center;">
-                <div style="display:flex;align-items:center;gap:12px">
-                    <span style="font-size:28px">📲</span>
-                    <h3 style="margin:0; font-size: 24px">Scan to Chat</h3>
-                </div>
-                <button class="modal-close" onclick="closeWAShare()" style="position:absolute; right:20px;">✕</button>
-            </div>
-
-            <p style="color:var(--text-2); font-size:14px; line-height: 1.6; margin-bottom: 20px;">
-                Scan this code with any smartphone camera to open a direct WhatsApp chat with your connected bot!
-            </p>
-
-            <div class="qr-wrapper" style="margin: 0 auto 20px auto;">
-                <div class="qr-scanner-overlay">
-                    <div class="scan-line"></div>
-                    <div class="corner corner-tl"></div>
-                    <div class="corner corner-tr"></div>
-                    <div class="corner corner-bl"></div>
-                    <div class="corner corner-br"></div>
-                </div>
-                <div class="qr-image-fit" style="width: 200px; height: 200px; padding: 0;">
-                    <img id="waShareQrImg" src="" alt="Share QR Code"
-                        style="width:100%; height:100%; border-radius: 12px; display:block;" />
-                </div>
-            </div>
-
-            <div style="display:flex; gap:10px; flex-direction:column;">
-                <button class="cta-btn cta-primary" onclick="openWaShareLink()" style="width:100%">↗️ Open Link in
-                    Browser</button>
-                <button class="cta-btn cta-ghost" onclick="closeWAShare()" style="width:100%">← Back</button>
-            </div>
+    <div
+      class="modal-overlay"
+      id="waShareModal"
+      onclick="if (event.target === this) closeWAShare();"
+    >
+      <div
+        class="modal-box"
+        style="max-width: 400px; text-align: center; padding: 40px"
+      >
+        <div
+          class="modal-header"
+          style="margin-bottom: 24px; justify-content: center"
+        >
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span style="font-size: 28px">📲</span>
+            <h3 style="margin: 0; font-size: 24px">Scan to Chat</h3>
+          </div>
+          <button
+            class="modal-close"
+            onclick="closeWAShare()"
+            style="position: absolute; right: 20px"
+          >
+            ✕
+          </button>
         </div>
+
+        <p
+          style="
+            color: var(--text-2);
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+          "
+        >
+          Scan this code with any smartphone camera to open a direct WhatsApp
+          chat with your connected bot!
+        </p>
+
+        <div class="qr-wrapper" style="margin: 0 auto 20px auto">
+          <div class="qr-scanner-overlay">
+            <div class="scan-line"></div>
+            <div class="corner corner-tl"></div>
+            <div class="corner corner-tr"></div>
+            <div class="corner corner-bl"></div>
+            <div class="corner corner-br"></div>
+          </div>
+          <div
+            class="qr-image-fit"
+            style="width: 200px; height: 200px; padding: 0"
+          >
+            <img
+              id="waShareQrImg"
+              src=""
+              alt="Share QR Code"
+              style="
+                width: 100%;
+                height: 100%;
+                border-radius: 12px;
+                display: block;
+              "
+            />
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; flex-direction: column">
+          <button
+            class="cta-btn cta-primary"
+            onclick="openWaShareLink()"
+            style="width: 100%"
+          >
+            ↗️ Open Link in Browser
+          </button>
+          <button
+            class="cta-btn cta-ghost"
+            onclick="closeWAShare()"
+            style="width: 100%"
+          >
+            ← Back
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Embed code modal -->
-    <div class="modal-overlay" id="embedModal" onclick="if(event.target===this)closeEmbed()">
-        <div class="modal-box" style="max-width:600px">
-            <div class="modal-header">
-                <h3>🌐 WebChat Embed Code</h3>
-                <button class="modal-close" onclick="closeEmbed()">✕</button>
-            </div>
-            <p class="modal-desc">Paste this snippet into your website's <code>&lt;body&gt;</code> tag. A chat bubble
-                will appear for your visitors.</p>
-            <div class="embed-code-box" id="embedCodeBox"></div>
-            <div style="display:flex;gap:10px;margin-top:24px;">
-                <button class="cta-btn cta-primary" onclick="copyEmbedCode()" style="flex:1">📋 Copy Code</button>
-                <button class="cta-btn cta-ghost" onclick="closeEmbed()" style="flex:1">← Back</button>
-            </div>
+    <div
+      class="modal-overlay"
+      id="embedModal"
+      onclick="if (event.target === this) closeEmbed();"
+    >
+      <div class="modal-box" style="max-width: 600px">
+        <div class="modal-header">
+          <h3>🌐 WebChat Embed Code</h3>
+          <button class="modal-close" onclick="closeEmbed()">✕</button>
         </div>
+        <p class="modal-desc">
+          Paste this snippet into your website's <code>&lt;body&gt;</code> tag.
+          A chat bubble will appear for your visitors.
+        </p>
+        <div class="embed-code-box" id="embedCodeBox"></div>
+        <div style="display: flex; gap: 10px; margin-top: 24px">
+          <button
+            class="cta-btn cta-primary"
+            onclick="copyEmbedCode()"
+            style="flex: 1"
+          >
+            📋 Copy Code
+          </button>
+          <button
+            class="cta-btn cta-ghost"
+            onclick="closeEmbed()"
+            style="flex: 1"
+          >
+            ← Back
+          </button>
+        </div>
+      </div>
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
     <script src="animation.js"></script>
     <script type="module">
-        import { auth, db } from './firebase.js';
-        import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+      import { auth, db } from "./firebase.js";
+      import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
-        const params = new URLSearchParams(window.location.search);
-        const botId = params.get('id');
-        let bot = null;
+      const params = new URLSearchParams(window.location.search);
+      const botId = params.get("id");
+      let bot = null;
 
-        const CHANNELS_DEF = [
+      const CHANNELS_DEF = [
+        {
+          id: "whatsapp",
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/whatsapp.svg" width="28" style="filter: invert(1);"/>',
+          name: "WhatsApp",
+          color: "#25D366",
+          desc: "Scan a QR code to link your own WhatsApp account. The bot will automatically reply to any private messages you receive.",
+          fields: [],
+          action: "connectWhatsApp",
+        },
+        {
+          id: "telegram",
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" style="filter: invert(1);"/>',
+          name: "Telegram",
+          color: "#229ED9",
+          desc: "Connect with your Telegram Bot Token from @BotFather. Your bot will reply to users in any Telegram chat.",
+          fields: [
             {
-                id: 'whatsapp', icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/whatsapp.svg" width="28" style="filter: invert(1);"/>', name: 'WhatsApp', color: '#25D366',
-                desc: 'Scan a QR code to link your own WhatsApp account. The bot will automatically reply to any private messages you receive.',
-                fields: [],
-                action: 'connectWhatsApp'
+              id: "tg_token",
+              label: "Bot Token",
+              ph: "1234567890:AABB...your_bot_token",
             },
+          ],
+          action: "connectTelegram",
+        },
+        {
+          id: "discord",
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/discord.svg" width="28" style="filter: invert(1);"/>',
+          name: "Discord",
+          color: "#5865F2",
+          desc: "Paste your Discord Server's Webhook URL. Your bot will read and reply to messages in that channel.",
+          fields: [
             {
-                id: 'telegram', icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" style="filter: invert(1);"/>', name: 'Telegram', color: '#229ED9',
-                desc: 'Connect with your Telegram Bot Token from @BotFather. Your bot will reply to users in any Telegram chat.',
-                fields: [{ id: 'tg_token', label: 'Bot Token', ph: '1234567890:AABB...your_bot_token' }],
-                action: 'connectTelegram'
+              id: "dc_webhook",
+              label: "Webhook URL",
+              ph: "https://discord.com/api/webhooks/...",
             },
+          ],
+          action: "connectDiscord",
+        },
+        {
+          id: "webchat",
+          icon: '<div style="font-size: 28px;">🌐</div>',
+          name: "WebChat Widget",
+          color: "#6366f1",
+          desc: "Embed a floating chat bubble on any website with one line of code. No signup required for visitors.",
+          fields: [],
+          embedOnly: true,
+        },
+        {
+          id: "slack",
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/slack.svg" width="28" style="filter: invert(1);"/>',
+          name: "Slack",
+          color: "#E01E5A",
+          desc: "Connect your Slack workspace via OAuth. Your bot will respond in any channel it's added to.",
+          fields: [
             {
-                id: 'discord', icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/discord.svg" width="28" style="filter: invert(1);"/>', name: 'Discord', color: '#5865F2',
-                desc: 'Paste your Discord Server\'s Webhook URL. Your bot will read and reply to messages in that channel.',
-                fields: [{ id: 'dc_webhook', label: 'Webhook URL', ph: 'https://discord.com/api/webhooks/...' }],
-                action: 'connectDiscord'
+              id: "sl_token",
+              label: "Bot OAuth Token",
+              ph: "xoxb-...your-slack-token",
             },
-            {
-                id: 'webchat', icon: '<div style="font-size: 28px;">🌐</div>', name: 'WebChat Widget', color: '#6366f1',
-                desc: 'Embed a floating chat bubble on any website with one line of code. No signup required for visitors.',
-                fields: [], embedOnly: true
-            },
-            {
-                id: 'slack', icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/slack.svg" width="28" style="filter: invert(1);"/>', name: 'Slack', color: '#E01E5A',
-                desc: 'Connect your Slack workspace via OAuth. Your bot will respond in any channel it\'s added to.',
-                fields: [{ id: 'sl_token', label: 'Bot OAuth Token', ph: 'xoxb-...your-slack-token' }],
-                action: 'connectSlack'
-            },
-            {
-                id: 'signal', icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/signal.svg" width="28" style="filter: invert(1);"/>', name: 'Signal', color: '#3A76F0',
-                desc: 'End-to-end encrypted messaging. Signal bot integration coming soon.', soon: true
-            }
-        ];
+          ],
+          action: "connectSlack",
+        },
+        {
+          id: "signal",
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/signal.svg" width="28" style="filter: invert(1);"/>',
+          name: "Signal",
+          color: "#3A76F0",
+          desc: "End-to-end encrypted messaging. Signal bot integration coming soon.",
+          soon: true,
+        },
+      ];
 
-        onAuthStateChanged(auth, async (user) => {
-            if (!user) return window.location.href = 'login.html';
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) return (window.location.href = "login.html");
 
-            if (botId) {
-                bot = await BotStore.get(botId);
-                if (bot) {
-                    showBotStrip();
-                    renderChannels();
-                } else {
-                    showToast('Bot not found', 'error', '⚠️');
-                }
-            } else {
-                renderChannels();
-            }
-        });
-
-        function showBotStrip() {
-            if (!bot) return;
-            const strip = document.getElementById('botStrip');
-            if (strip) {
-                strip.style.display = 'flex';
-                document.getElementById('botStripEmoji').textContent = bot.emoji || '🤖';
-                document.getElementById('botStripName').textContent = bot.name || 'Bot';
-                document.getElementById('botStripModel').textContent = bot.model || 'Unknown Model';
-                document.getElementById('botStripEdit').href = 'builder.html?id=' + bot.id;
-            }
+        if (botId) {
+          bot = await BotStore.get(botId);
+          if (bot) {
+            showBotStrip();
+            renderChannels();
+          } else {
+            showToast("Bot not found", "error", "⚠️");
+          }
+        } else {
+          renderChannels();
         }
+      });
 
-        function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+      function showBotStrip() {
+        if (!bot) return;
+        const strip = document.getElementById("botStrip");
+        if (strip) {
+          strip.style.display = "flex";
+          document.getElementById("botStripEmoji").textContent =
+            bot.emoji || "🤖";
+          document.getElementById("botStripName").textContent =
+            bot.name || "Bot";
+          document.getElementById("botStripModel").textContent =
+            bot.model || "Unknown Model";
+          document.getElementById("botStripEdit").href =
+            "builder.html?id=" + bot.id;
+        }
+      }
 
-        function isConnected(ch) { return !!(bot?.channels?.[ch]?.connected); }
+      function esc(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
 
-        function renderChannels() {
-            const grid = document.getElementById('channelsGrid');
-            if (!grid) return;
-            grid.innerHTML = CHANNELS_DEF.map(ch => {
-                const conn = isConnected(ch.id);
-                const statusHtml = ch.soon
-                    ? '<span class="channel-status ch-soon">Coming Soon</span>'
-                    : conn ? '<span class="channel-status ch-connected">✓ Connected</span>'
-                        : '<span class="channel-status">Not Connected</span>';
+      function isConnected(ch) {
+        return !!bot?.channels?.[ch]?.connected;
+      }
 
-                const fieldsHtml = ch.soon ? '' : (ch.fields || []).map(f =>
+      function renderChannels() {
+        const grid = document.getElementById("channelsGrid");
+        if (!grid) return;
+        grid.innerHTML = CHANNELS_DEF.map((ch) => {
+          const conn = isConnected(ch.id);
+          const statusHtml = ch.soon
+            ? '<span class="channel-status ch-soon">Coming Soon</span>'
+            : conn
+              ? '<span class="channel-status ch-connected">✓ Connected</span>'
+              : '<span class="channel-status">Not Connected</span>';
+
+          const fieldsHtml = ch.soon
+            ? ""
+            : (ch.fields || [])
+                .map(
+                  (f) =>
                     `<div style="margin-bottom:10px">
             <label style="font-size:12px;color:var(--text-2);display:block;margin-bottom:4px">${f.label}</label>
-            <input class="form-input" id="${f.id}" placeholder="${f.ph}" value="${esc(bot?.channels?.[ch.id]?.[f.id] || '')}" style="font-size:13px;padding:9px 12px"/>
-          </div>`
-                ).join('');
+            <input class="form-input" id="${f.id}" placeholder="${f.ph}" value="${esc(bot?.channels?.[ch.id]?.[f.id] || "")}" style="font-size:13px;padding:9px 12px"/>
+          </div>`,
+                )
+                .join("");
 
-                const actionBtns = ch.soon ? '' : ch.embedOnly
-                    ? `<button class="cta-btn cta-primary" onclick="showEmbed()" style="width:100%;margin-top:10px">🌐 Get Embed Code</button>`
-                    : `<div style="display:flex; flex-direction:column; gap:10px; margin-top:15px">
-              ${conn && ch.id === 'whatsapp' ? `<button class="cta-btn cta-primary" onclick="showWAShareQR()" style="width:100%">📲 Share Bot</button>` : ''}
-              ${conn && ch.id === 'telegram' ? `<button class="cta-btn cta-primary" onclick="showTGShareQR('${bot?.channels?.telegram?.botUrl || ''}')" style="width:100%">📲 Share Bot</button>` : ''}
-              <button class="cta-btn cta-primary" onclick="${ch.action}('${ch.id}')" style="width:100%">${conn ? '🔄 Reconnect Unit' : '🔌 Connect Now'}</button>
-              ${conn ? `<button class="cta-btn cta-danger" onclick="disconnectCh('${ch.id}')" style="width:100%; padding:10px; background:rgba(239, 68, 68, 0.1); border-color:rgba(239, 68, 68, 0.2)">Disconnect Channel</button>` : ''}
+          const actionBtns = ch.soon
+            ? ""
+            : ch.embedOnly
+              ? `<button class="cta-btn cta-primary" onclick="showEmbed()" style="width:100%;margin-top:10px">🌐 Get Embed Code</button>`
+              : `<div style="display:flex; flex-direction:column; gap:10px; margin-top:15px">
+              ${conn && ch.id === "whatsapp" ? `<button class="cta-btn cta-primary" onclick="showWAShareQR()" style="width:100%">📲 Share Bot</button>` : ""}
+              ${conn && ch.id === "telegram" ? `<button class="cta-btn cta-primary" onclick="showTGShareQR('${bot?.channels?.telegram?.botUrl || ""}')" style="width:100%">📲 Share Bot</button>` : ""}
+              <button class="cta-btn cta-primary" onclick="${ch.action}('${ch.id}')" style="width:100%">${conn ? "🔄 Reconnect Unit" : "🔌 Connect Now"}</button>
+              ${conn ? `<button class="cta-btn cta-danger" onclick="disconnectCh('${ch.id}')" style="width:100%; padding:10px; background:rgba(239, 68, 68, 0.1); border-color:rgba(239, 68, 68, 0.2)">Disconnect Channel</button>` : ""}
             </div>`;
 
-                return `<div class="channel-card" style="${conn ? 'border-color:' + ch.color + ';box-shadow:0 0 20px ' + ch.color + '22' : ''}">
+          return `<div class="channel-card" style="${conn ? "border-color:" + ch.color + ";box-shadow:0 0 20px " + ch.color + "22" : ""}">
           <div class="channel-head">
             <span class="channel-icon">${ch.icon}</span>
             <span class="channel-name">${ch.name}</span>
@@ -462,314 +694,383 @@
           ${fieldsHtml}
           ${actionBtns}
         </div>`;
-            }).join('');
+        }).join("");
+      }
+
+      async function saveChannel(chId, data) {
+        if (!bot) {
+          showToast("No bot selected", "error", "⚠️");
+          return false;
+        }
+        bot.channels = bot.channels || {};
+        bot.channels[chId] = { ...data, connected: true };
+        await BotStore.save(bot);
+        renderChannels();
+        return true;
+      }
+
+      window.connectTelegram = async function (chId) {
+        const val = document.getElementById("tg_token")?.value.trim();
+        if (!val) {
+          showToast("Enter your Bot Token first", "error", "⚠️");
+          return;
+        }
+        if (!val.match(/^\d+:.{20,}$/)) {
+          showToast("Invalid bot token format", "error", "⚠️");
+          return;
         }
 
-        async function saveChannel(chId, data) {
-            if (!bot) { showToast('No bot selected', 'error', '⚠️'); return false; }
-            bot.channels = bot.channels || {};
-            bot.channels[chId] = { ...data, connected: true };
-            await BotStore.save(bot);
-            renderChannels();
-            return true;
+        showToast("Starting Telegram Bot...", "info", "⏳");
+        try {
+          const res = await fetch(
+            `${API_BASE}/bots/${botId}/channels/telegram`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token: val }),
+            },
+          );
+          const data = await res.json();
+          if (data.connected && data.botUrl) {
+            await saveChannel(chId, { tg_token: val, botUrl: data.botUrl });
+            showToast("Telegram connected! ✈️", "success", "✈️");
+            showTGShareQR(data.botUrl);
+          } else if (data.connected) {
+            await saveChannel(chId, { tg_token: val });
+            showToast("Telegram connected! ✈️", "success", "✈️");
+          } else {
+            showToast(
+              data.error || "Failed to connect Telegram",
+              "error",
+              "❌",
+            );
+          }
+        } catch (e) {
+          showToast(e.message, "error", "❌");
         }
+      };
+      window.connectDiscord = async function (chId) {
+        const val = document.getElementById("dc_webhook")?.value.trim();
+        if (!val || !val.startsWith("https://discord.com/api/webhooks/")) {
+          showToast("Invalid Discord webhook URL", "error", "⚠️");
+          return;
+        }
+        await saveChannel(chId, { dc_webhook: val });
+        showToast("Discord connected! 🎮", "success", "🎮");
+      };
+      window.connectSlack = async function (chId) {
+        const val = document.getElementById("sl_token")?.value.trim();
+        if (!val) {
+          showToast("Enter your Slack OAuth token", "error", "⚠️");
+          return;
+        }
+        await saveChannel(chId, { sl_token: val });
+        showToast("Slack connected! ⚡", "success", "⚡");
+      };
+      const API_BASE =
+        window.location.protocol === "file:"
+          ? "http://localhost:3001/api"
+          : "/api";
+      let waPollInterval = null;
+      let waInitTimeout = null;
+      let waCountdownInterval = null;
+      let waTimeLeft = 40;
 
-        window.connectTelegram = async function (chId) {
-            const val = document.getElementById('tg_token')?.value.trim();
-            if (!val) { showToast('Enter your Bot Token first', 'error', '⚠️'); return; }
-            if (!val.match(/^\d+:.{20,}$/)) { showToast('Invalid bot token format', 'error', '⚠️'); return; }
+      window.connectWhatsApp = async function () {
+        const modal = document.getElementById("waModal");
+        modal.classList.add("open");
+        const statusText = document.getElementById("waStatusText");
+        const qrContainer = document.getElementById("waQrContainer");
 
-            showToast('Starting Telegram Bot...', 'info', '⏳');
-            try {
-                const res = await fetch(`${API_BASE}/bots/${botId}/channels/telegram`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token: val })
-                });
-                const data = await res.json();
-                if (data.connected && data.botUrl) {
-                    await saveChannel(chId, { tg_token: val, botUrl: data.botUrl });
-                    showToast('Telegram connected! ✈️', 'success', '✈️');
-                    showTGShareQR(data.botUrl);
-                } else if (data.connected) {
-                    await saveChannel(chId, { tg_token: val });
-                    showToast('Telegram connected! ✈️', 'success', '✈️');
-                } else {
-                    showToast(data.error || 'Failed to connect Telegram', 'error', '❌');
-                }
-            } catch (e) {
-                showToast(e.message, 'error', '❌');
+        waTimeLeft = 40;
+        if (waCountdownInterval) clearInterval(waCountdownInterval);
+        waCountdownInterval = setInterval(() => {
+          waTimeLeft--;
+          const c = document.getElementById("waCountdown");
+          if (c) {
+            if (waTimeLeft > 0) {
+              c.textContent = waTimeLeft + "s";
+            } else {
+              c.style.fontSize = "14px";
+              c.textContent = "Almost there, securing connection...";
+              clearInterval(waCountdownInterval);
             }
-        }
-        window.connectDiscord = async function (chId) {
-            const val = document.getElementById('dc_webhook')?.value.trim();
-            if (!val || !val.startsWith('https://discord.com/api/webhooks/')) { showToast('Invalid Discord webhook URL', 'error', '⚠️'); return; }
-            await saveChannel(chId, { dc_webhook: val });
-            showToast('Discord connected! 🎮', 'success', '🎮');
-        }
-        window.connectSlack = async function (chId) {
-            const val = document.getElementById('sl_token')?.value.trim();
-            if (!val) { showToast('Enter your Slack OAuth token', 'error', '⚠️'); return; }
-            await saveChannel(chId, { sl_token: val });
-            showToast('Slack connected! ⚡', 'success', '⚡');
-        }
-        const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:3001/api' : '/api';
-        let waPollInterval = null;
-        let waInitTimeout = null;
-        let waCountdownInterval = null;
-        let waTimeLeft = 40;
+          }
+        }, 1000);
 
-        window.connectWhatsApp = async function () {
-            const modal = document.getElementById('waModal');
-            modal.classList.add('open');
-            const statusText = document.getElementById('waStatusText');
-            const qrContainer = document.getElementById('waQrContainer');
-
-            waTimeLeft = 40;
-            if (waCountdownInterval) clearInterval(waCountdownInterval);
-            waCountdownInterval = setInterval(() => {
-                waTimeLeft--;
-                const c = document.getElementById('waCountdown');
-                if (c) {
-                    if (waTimeLeft > 0) {
-                        c.textContent = waTimeLeft + 's';
-                    } else {
-                        c.style.fontSize = '14px';
-                        c.textContent = 'Almost there, securing connection...';
-                        clearInterval(waCountdownInterval);
-                    }
-                }
-            }, 1000);
-
-            statusText.textContent = "Booting Engine & Requesting QR...";
-            qrContainer.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-3);font-size:13px;font-weight:600;gap:16px;">
+        statusText.textContent = "Booting Engine & Requesting QR...";
+        qrContainer.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-3);font-size:13px;font-weight:600;gap:16px;">
                 <div class="loader-spinner"></div>
                 <div>Generating Secure QR...</div>
                 <div id="waCountdown" style="color:var(--purple-l);font-size:24px;font-weight:800;font-family:var(--font-title);text-align:center;">40s</div>
             </div>`;
-            document.getElementById('waScannerOverlay').style.display = 'none';
+        document.getElementById("waScannerOverlay").style.display = "none";
 
-            try {
-                await fetch(`${API_BASE}/whatsapp/connect`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ botId })
-                });
-                startWAPolling();
+        try {
+          await fetch(`${API_BASE}/whatsapp/connect`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ botId }),
+          });
+          startWAPolling();
 
-                // Advanced timeout check (Senior Dev style)
+          // Advanced timeout check (Senior Dev style)
+          if (waInitTimeout) clearTimeout(waInitTimeout);
+          waInitTimeout = setTimeout(() => {
+            const status = document.getElementById("waStatusText").textContent;
+            if (status.includes("Initializing")) {
+              document.getElementById("waStatusText").textContent =
+                "⚠️ Server taking a bit long... attempting to force refresh.";
+              window.connectWhatsApp(); // Auto-retry once
+            }
+          }, 15000);
+        } catch (e) {
+          showToast("Failed to start WhatsApp", "error", "⚠️");
+          statusText.textContent = "Error: Could not reach server.";
+        }
+      };
+
+      window.toggleWAMethod = function (method) {
+        const isPair = method === "pair";
+        document.getElementById("waQrContainer").style.display = isPair
+          ? "none"
+          : "block";
+        document.getElementById("waPairingDisplay").style.display = isPair
+          ? "grid"
+          : "none";
+        document.getElementById("waPhoneInputWrap").style.display = isPair
+          ? "flex"
+          : "none";
+        document.getElementById("btnPairMobile").style.display = isPair
+          ? "none"
+          : "block";
+        document.getElementById("btnPairQr").style.display = isPair
+          ? "block"
+          : "none";
+        document.getElementById("waMainDesc").innerHTML = isPair
+          ? "Enter your mobile number to receive an 8-character pairing code. Enter this code in <strong>WhatsApp → Linked Devices → Link with Phone Number</strong>."
+          : 'Scan this "Universal Engine QR" using your <strong>WhatsApp App → Linked Devices</strong> to initialize your AI agent on this number.';
+      };
+
+      window.requestPairCode = async function () {
+        const num = document.getElementById("waPhoneNumber").value.trim();
+        if (!num) {
+          showToast("Please enter your phone number", "error", "⚠️");
+          return;
+        }
+
+        const btn = event.target;
+        const originalText = btn.textContent;
+        btn.textContent = "...";
+        btn.disabled = true;
+
+        try {
+          const res = await fetch(`${API_BASE}/whatsapp/pair`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ number: num }),
+          });
+          const data = await res.json();
+          if (data.code) {
+            const boxes = document.querySelectorAll(".code-box");
+            data.code.split("").forEach((char, i) => {
+              if (boxes[i]) boxes[i].textContent = char;
+            });
+            showToast("Pairing Code Generated!", "success", "🔑");
+          } else {
+            throw new Error(data.error || "Failed to get code");
+          }
+        } catch (e) {
+          showToast(e.message, "error", "❌");
+        } finally {
+          btn.textContent = originalText;
+          btn.disabled = false;
+        }
+      };
+
+      function startWAPolling() {
+        if (waPollInterval) clearInterval(waPollInterval);
+        let failCount = 0;
+
+        waPollInterval = setInterval(async () => {
+          try {
+            const res = await fetch(`${API_BASE}/whatsapp/status`);
+            const { status, number, pairingCode } = await res.json();
+            const statusText = document.getElementById("waStatusText");
+            const qrContainer = document.getElementById("waQrContainer");
+
+            // If we have a code from backend (e.g. from a previous attempt)
+            if (
+              pairingCode &&
+              document.getElementById("waPairingDisplay").style.display ===
+                "grid"
+            ) {
+              const boxes = document.querySelectorAll(".code-box");
+              pairingCode.split("").forEach((char, i) => {
+                if (boxes[i]) boxes[i].textContent = char;
+              });
+            }
+
+            if (status === "qr") {
+              if (waCountdownInterval) clearInterval(waCountdownInterval);
+              statusText.innerHTML = `<span style="color:var(--purple-l)">●</span> Ready to connect...`;
+              const qrRes = await fetch(`${API_BASE}/whatsapp/qr`);
+              const { qr } = await qrRes.json();
+              if (qr && !qrContainer.querySelector("img")) {
+                qrContainer.innerHTML = `<img src="${qr}" style="width:100%;height:100%;border-radius:8px;"/>`;
+                document.getElementById("waScannerOverlay").style.display =
+                  "block";
                 if (waInitTimeout) clearTimeout(waInitTimeout);
-                waInitTimeout = setTimeout(() => {
-                    const status = document.getElementById('waStatusText').textContent;
-                    if (status.includes("Initializing")) {
-                        document.getElementById('waStatusText').textContent = "⚠️ Server taking a bit long... attempting to force refresh.";
-                        window.connectWhatsApp(); // Auto-retry once
-                    }
-                }, 15000);
+              }
+            } else if (status === "connected") {
+              statusText.style.display = "none";
+              document
+                .getElementById("waQrWrapper")
+                .classList.add("connected-state");
+              document.getElementById("waRedirectMsg").style.display = "block";
 
-            } catch (e) {
-                showToast('Failed to start WhatsApp', 'error', '⚠️');
-                statusText.textContent = "Error: Could not reach server.";
-            }
-        }
+              showToast("WhatsApp Engine Linked!", "success", "💬");
+              clearInterval(waPollInterval);
+              if (waInitTimeout) clearTimeout(waInitTimeout);
 
-        window.toggleWAMethod = function (method) {
-            const isPair = method === 'pair';
-            document.getElementById('waQrContainer').style.display = isPair ? 'none' : 'block';
-            document.getElementById('waPairingDisplay').style.display = isPair ? 'grid' : 'none';
-            document.getElementById('waPhoneInputWrap').style.display = isPair ? 'flex' : 'none';
-            document.getElementById('btnPairMobile').style.display = isPair ? 'none' : 'block';
-            document.getElementById('btnPairQr').style.display = isPair ? 'block' : 'none';
-            document.getElementById('waMainDesc').innerHTML = isPair
-                ? 'Enter your mobile number to receive an 8-character pairing code. Enter this code in <strong>WhatsApp → Linked Devices → Link with Phone Number</strong>.'
-                : 'Scan this "Universal Engine QR" using your <strong>WhatsApp App → Linked Devices</strong> to initialize your AI agent on this number.';
-        }
+              // Save channel state
+              await saveChannel("whatsapp", { connected: true, number });
 
-        window.requestPairCode = async function () {
-            const num = document.getElementById('waPhoneNumber').value.trim();
-            if (!num) { showToast('Please enter your phone number', 'error', '⚠️'); return; }
-
-            const btn = event.target;
-            const originalText = btn.textContent;
-            btn.textContent = '...';
-            btn.disabled = true;
-
-            try {
-                const res = await fetch(`${API_BASE}/whatsapp/pair`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ number: num })
-                });
-                const data = await res.json();
-                if (data.code) {
-                    const boxes = document.querySelectorAll('.code-box');
-                    data.code.split('').forEach((char, i) => {
-                        if (boxes[i]) boxes[i].textContent = char;
-                    });
-                    showToast('Pairing Code Generated!', 'success', '🔑');
-                } else {
-                    throw new Error(data.error || 'Failed to get code');
+              // Smooth Delay redirect to WhatsApp Messenger (Senior Dev touch)
+              setTimeout(() => {
+                if (number) {
+                  window.open(`https://wa.me/${number}`, "_blank");
                 }
-            } catch (e) {
-                showToast(e.message, 'error', '❌');
-            } finally {
-                btn.textContent = originalText;
-                btn.disabled = false;
+                setTimeout(closeWA, 500);
+              }, 2500);
+            } else if (status === "loading") {
+              statusText.innerHTML = `<span style="color:var(--gold)">●</span> Booting Puppeteer Instance...`;
             }
-        }
-
-        function startWAPolling() {
-            if (waPollInterval) clearInterval(waPollInterval);
-            let failCount = 0;
-
-            waPollInterval = setInterval(async () => {
-                try {
-                    const res = await fetch(`${API_BASE}/whatsapp/status`);
-                    const { status, number, pairingCode } = await res.json();
-                    const statusText = document.getElementById('waStatusText');
-                    const qrContainer = document.getElementById('waQrContainer');
-
-                    // If we have a code from backend (e.g. from a previous attempt)
-                    if (pairingCode && document.getElementById('waPairingDisplay').style.display === 'grid') {
-                        const boxes = document.querySelectorAll('.code-box');
-                        pairingCode.split('').forEach((char, i) => {
-                            if (boxes[i]) boxes[i].textContent = char;
-                        });
-                    }
-
-                    if (status === 'qr') {
-                        if (waCountdownInterval) clearInterval(waCountdownInterval);
-                        statusText.innerHTML = `<span style="color:var(--purple-l)">●</span> Ready to connect...`;
-                        const qrRes = await fetch(`${API_BASE}/whatsapp/qr`);
-                        const { qr } = await qrRes.json();
-                        if (qr && !qrContainer.querySelector('img')) {
-                            qrContainer.innerHTML = `<img src="${qr}" style="width:100%;height:100%;border-radius:8px;"/>`;
-                            document.getElementById('waScannerOverlay').style.display = 'block';
-                            if (waInitTimeout) clearTimeout(waInitTimeout);
-                        }
-                    } else if (status === 'connected') {
-                        statusText.style.display = 'none';
-                        document.getElementById('waQrWrapper').classList.add('connected-state');
-                        document.getElementById('waRedirectMsg').style.display = 'block';
-
-                        showToast('WhatsApp Engine Linked!', 'success', '💬');
-                        clearInterval(waPollInterval);
-                        if (waInitTimeout) clearTimeout(waInitTimeout);
-
-                        // Save channel state
-                        await saveChannel('whatsapp', { connected: true, number });
-
-                        // Smooth Delay redirect to WhatsApp Messenger (Senior Dev touch)
-                        setTimeout(() => {
-                            if (number) {
-                                window.open(`https://wa.me/${number}`, '_blank');
-                            }
-                            setTimeout(closeWA, 500);
-                        }, 2500);
-
-                    } else if (status === 'loading') {
-                        statusText.innerHTML = `<span style="color:var(--gold)">●</span> Booting Puppeteer Instance...`;
-                    }
-                } catch (e) {
-                    console.error('WA Polling error', e);
-                    failCount++;
-                    if (failCount > 10) {
-                        clearInterval(waPollInterval);
-                        document.getElementById('waStatusText').textContent = "Connection lost. Please try again.";
-                    }
-                }
-            }, 1000); // Poll faster (1s) for smoother experience
-        }
-
-        window.closeWA = function () {
-            document.getElementById('waModal').classList.remove('open');
-            if (waPollInterval) clearInterval(waPollInterval);
-            if (waInitTimeout) clearTimeout(waInitTimeout);
-            if (waCountdownInterval) clearInterval(waCountdownInterval);
-        }
-
-        window.disconnectCh = async function (chId) {
-            if (!bot) return;
-            if (chId === 'whatsapp') {
-                await fetch(`${API_BASE}/whatsapp/disconnect`, { method: 'POST' });
+          } catch (e) {
+            console.error("WA Polling error", e);
+            failCount++;
+            if (failCount > 10) {
+              clearInterval(waPollInterval);
+              document.getElementById("waStatusText").textContent =
+                "Connection lost. Please try again.";
             }
-            bot.channels = bot.channels || {};
-            bot.channels[chId] = { connected: false };
-            await BotStore.save(bot);
-            renderChannels();
-            showToast('Channel disconnected', 'info', '🔌');
-        }
+          }
+        }, 1000); // Poll faster (1s) for smoother experience
+      }
 
-        window.showEmbed = function () {
-            const id = bot?.id || 'demo';
-            const name = bot?.name || 'My Bot';
-            const code = `<script src="https://Sharp AI.io/embed.js"
+      window.closeWA = function () {
+        document.getElementById("waModal").classList.remove("open");
+        if (waPollInterval) clearInterval(waPollInterval);
+        if (waInitTimeout) clearTimeout(waInitTimeout);
+        if (waCountdownInterval) clearInterval(waCountdownInterval);
+      };
+
+      window.disconnectCh = async function (chId) {
+        if (!bot) return;
+        if (chId === "whatsapp") {
+          await fetch(`${API_BASE}/whatsapp/disconnect`, { method: "POST" });
+        }
+        bot.channels = bot.channels || {};
+        bot.channels[chId] = { connected: false };
+        await BotStore.save(bot);
+        renderChannels();
+        showToast("Channel disconnected", "info", "🔌");
+      };
+
+      window.showEmbed = function () {
+        const id = bot?.id || "demo";
+        const name = bot?.name || "My Bot";
+        const code = `<script src="https://Sharp AI.io/embed.js"
   data-bot-id="${id}"
   data-bot-name="${name}"
   data-primary-color="#7c3aed"
   data-position="bottom-right">
 <\/script>`;
-            const box = document.getElementById('embedCodeBox');
-            if (box) box.textContent = code;
-            const modal = document.getElementById('embedModal');
-            if (modal) modal.classList.add('open');
+        const box = document.getElementById("embedCodeBox");
+        if (box) box.textContent = code;
+        const modal = document.getElementById("embedModal");
+        if (modal) modal.classList.add("open");
+      };
+      window.closeEmbed = function () {
+        const modal = document.getElementById("embedModal");
+        if (modal) modal.classList.remove("open");
+      };
+      window.copyEmbedCode = function () {
+        const box = document.getElementById("embedCodeBox");
+        if (box) copyToClipboard(box.textContent, "Embed code copied!");
+      };
+
+      window.showWAShareQR = async function () {
+        if (
+          !bot ||
+          !bot.channels ||
+          !bot.channels.whatsapp ||
+          !bot.channels.whatsapp.number
+        ) {
+          showToast(
+            "WhatsApp number not found. Please reconnect.",
+            "error",
+            "⚠️",
+          );
+          return;
         }
-        window.closeEmbed = function () {
-            const modal = document.getElementById('embedModal');
-            if (modal) modal.classList.remove('open');
+        const number = bot.channels.whatsapp.number;
+        const waUrl = `https://wa.me/${number}?text=Hello`;
+
+        try {
+          const res = await fetch(
+            `${API_BASE}/qr?data=${encodeURIComponent(waUrl)}`,
+          );
+          const data = await res.json();
+          document.getElementById("waShareQrImg").src = data.qr;
+          document
+            .getElementById("waShareQrImg")
+            .setAttribute("data-url", waUrl);
+          document.querySelector("#waShareModal h3").textContent =
+            "Scan to Chat";
+          document.querySelector("#waShareModal p").textContent =
+            "Scan this code with any smartphone camera to open a direct WhatsApp chat with your connected bot!";
+          document.getElementById("waShareModal").classList.add("open");
+        } catch (e) {
+          showToast("Failed to generate Universal QR", "error", "❌");
         }
-        window.copyEmbedCode = function () {
-            const box = document.getElementById('embedCodeBox');
-            if (box) copyToClipboard(box.textContent, 'Embed code copied!');
+      };
+
+      window.showTGShareQR = async function (url) {
+        if (!url) {
+          showToast("Bot URL not found. Please reconnect.", "error", "⚠️");
+          return;
         }
+        try {
+          const res = await fetch(
+            `${API_BASE}/qr?data=${encodeURIComponent(url)}`,
+          );
+          const data = await res.json();
+          document.getElementById("waShareQrImg").src = data.qr;
+          document.getElementById("waShareQrImg").setAttribute("data-url", url);
+          document.querySelector("#waShareModal h3").textContent =
+            "Scan to Start Bot";
+          document.querySelector("#waShareModal p").textContent =
+            'Scan this \"Universal Engine QR\" with your camera to open your bot in Telegram!';
+          document.getElementById("waShareModal").classList.add("open");
+        } catch (e) {
+          showToast("Failed to generate Universal QR", "error", "❌");
+        }
+      };
 
-        window.showWAShareQR = async function () {
-            if (!bot || !bot.channels || !bot.channels.whatsapp || !bot.channels.whatsapp.number) {
-                showToast('WhatsApp number not found. Please reconnect.', 'error', '⚠️');
-                return;
-            }
-            const number = bot.channels.whatsapp.number;
-            const waUrl = `https://wa.me/${number}?text=Hello`;
+      window.closeWAShare = function () {
+        document.getElementById("waShareModal").classList.remove("open");
+      };
 
-            try {
-                const res = await fetch(`${API_BASE}/qr?data=${encodeURIComponent(waUrl)}`);
-                const data = await res.json();
-                document.getElementById('waShareQrImg').src = data.qr;
-                document.getElementById('waShareQrImg').setAttribute('data-url', waUrl);
-                document.querySelector('#waShareModal h3').textContent = 'Scan to Chat';
-                document.querySelector('#waShareModal p').textContent = 'Scan this code with any smartphone camera to open a direct WhatsApp chat with your connected bot!';
-                document.getElementById('waShareModal').classList.add('open');
-            } catch (e) { showToast('Failed to generate Universal QR', 'error', '❌'); }
-        };
+      window.openWaShareLink = function () {
+        const url = document
+          .getElementById("waShareQrImg")
+          .getAttribute("data-url");
+        if (url) window.open(url, "_blank");
+      };
 
-        window.showTGShareQR = async function (url) {
-            if (!url) {
-                showToast('Bot URL not found. Please reconnect.', 'error', '⚠️');
-                return;
-            }
-            try {
-                const res = await fetch(`${API_BASE}/qr?data=${encodeURIComponent(url)}`);
-                const data = await res.json();
-                document.getElementById('waShareQrImg').src = data.qr;
-                document.getElementById('waShareQrImg').setAttribute('data-url', url);
-                document.querySelector('#waShareModal h3').textContent = 'Scan to Start Bot';
-                document.querySelector('#waShareModal p').textContent = 'Scan this \"Universal Engine QR\" with your camera to open your bot in Telegram!';
-                document.getElementById('waShareModal').classList.add('open');
-            } catch (e) { showToast('Failed to generate Universal QR', 'error', '❌'); }
-        };
-
-        window.closeWAShare = function () {
-            document.getElementById('waShareModal').classList.remove('open');
-        };
-
-        window.openWaShareLink = function () {
-            const url = document.getElementById('waShareQrImg').getAttribute('data-url');
-            if (url) window.open(url, '_blank');
-        };
-
-        // Initialize fallback if platform.js didn't render it
-        renderChannels();
+      // Initialize fallback if platform.js didn't render it
+      renderChannels();
     </script>
-</body>
-
+  </body>
 </html>

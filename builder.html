@@ -1,1955 +1,2808 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
+  <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bot Builder — Sharp AI</title>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link rel="stylesheet" href="platform.css" />
     <script src="seo.js"></script>
     <style>
-        .preview-chat {
-            background: rgba(1, 1, 3, 0.92);
-            /* Sharp Black-Ice */
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 24px;
-            margin-top: 24px;
-            min-height: 300px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            backdrop-filter: blur(40px);
-            -webkit-backdrop-filter: blur(40px);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-            overflow-y: auto;
-            overflow-x: hidden;
-        }
-
-        .preview-msg {
-            max-width: 80%;
-            padding: 12px 16px;
-            border-radius: 12px;
-            font-size: 14px;
-            line-height: 1.5;
-            word-wrap: break-word;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-            white-space: pre-wrap;
-            max-height: 400px;
-            overflow-y: auto;
-        }
-
-        .preview-msg.ai {
-            background: rgba(255, 255, 255, 0.08);
-            /* Slightly more visible */
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            align-self: flex-start;
-        }
-
-        .preview-msg.user {
-            background: var(--grad);
-            color: #fff;
-            align-self: flex-end;
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
-            font-weight: 600;
-        }
-
-        .preview-msg.ai.error {
-            background: rgba(239, 44, 44, 0.1);
-            border-color: rgba(239, 44, 44, 0.2);
-            color: #fca5a5;
-        }
-
-        .typing-dots {
-            display: inline-flex;
-            gap: 4px;
-        }
-
-        .typing-dots span {
-            width: 4px;
-            height: 4px;
-            background: var(--text-2);
-            border-radius: 50%;
-            animation: pulse 1s infinite alternate;
-        }
-
-        .typing-dots span:nth-child(2) {
-            animation-delay: 0.2s;
-        }
-
-        .typing-dots span:nth-child(3) {
-            animation-delay: 0.4s;
-        }
-
-        @keyframes pulse {
-            from {
-                opacity: 0.3;
-                transform: scale(0.8);
-            }
-
-            to {
-                opacity: 1;
-                transform: scale(1.2);
-            }
-        }
-
-        .preview-input {
-            display: flex;
-            gap: 10px;
-            margin-top: auto;
-            padding-top: 16px;
-            border-top: 1px solid var(--border);
-        }
-
-        .preview-input input {
-            flex: 1;
-            padding: 10px 14px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, .05);
-            border: 1px solid var(--border);
-            color: var(--text);
-            font-size: 14px;
-            font-family: var(--font);
-            outline: none;
-        }
-
-        .knowledge-items {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .knowledge-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 10px 16px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            font-size: 13px;
-            color: var(--text-2);
-            transition: all 0.2s;
-            position: relative;
-        }
-
-        .knowledge-item:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: var(--purple-l);
-            color: var(--text);
-        }
-
-        .ki-del {
-            margin-left: auto;
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.2);
-            color: #fca5a5;
-            width: 24px;
-            height: 24px;
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            font-size: 16px;
-            line-height: 1;
-        }
-
-        .ki-del:hover {
-            background: var(--red);
-            color: #fff;
-        }
-
-        .summary-card {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid var(--border);
-            border-radius: 20px;
-            padding: 24px;
-            height: 100%;
-        }
-
-        .summary-item {
-            display: flex;
-            justify-content: space-between;
-            padding: 12px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .summary-item:last-child {
-            border-bottom: none;
-        }
-
-        .summary-label {
-            color: var(--text-3);
-            font-weight: 700;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        .summary-val {
-            color: var(--text);
-            font-weight: 600;
-            font-size: 14px;
-        }
-
-        .slider-wrap {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-        }
-
-        .slider-wrap input[type=range] {
-            flex: 1;
-        }
-
-        .slider-val {
-            min-width: 32px;
-            text-align: right;
-            font-weight: 700;
-            color: var(--purple-l);
-        }
-
-        /* ── Advanced Settings Button ── */
-        .advanced-settings-trigger {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            width: 100%;
-            padding: 16px 20px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px dashed rgba(255, 255, 255, 0.12);
-            border-radius: 14px;
-            color: var(--text-2);
-            font-size: 14px;
-            font-weight: 600;
-            font-family: var(--font);
-            cursor: pointer;
-            transition: all 0.3s ease;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .advanced-settings-trigger::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(135deg, rgba(124, 58, 237, 0.05) 0%, rgba(250, 204, 21, 0.03) 100%);
-            opacity: 0;
-            transition: opacity 0.3s;
-        }
-
-        .advanced-settings-trigger:hover {
-            border-color: var(--purple);
-            border-style: solid;
-            color: var(--text);
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.15);
-        }
-
-        .advanced-settings-trigger:hover::before {
-            opacity: 1;
-        }
-
-        .adv-trigger-icon {
-            width: 40px;
-            height: 40px;
-            background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(250, 204, 21, 0.1));
-            border: 1px solid rgba(124, 58, 237, 0.2);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 20px;
-            flex-shrink: 0;
-        }
-
-        .adv-trigger-text {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            z-index: 1;
-        }
-
-        .adv-trigger-title {
-            font-weight: 700;
-            font-family: var(--font-title);
-            font-size: 15px;
-            color: var(--text);
-        }
-
-        .adv-trigger-sub {
-            font-size: 12px;
-            color: var(--text-3);
-            font-weight: 500;
-        }
-
-        .adv-trigger-arrow {
-            margin-left: auto;
-            font-size: 18px;
-            color: var(--text-3);
-            transition: transform 0.3s;
-            z-index: 1;
-        }
-
-        .advanced-settings-trigger:hover .adv-trigger-arrow {
-            transform: translateX(4px);
-            color: var(--purple-l);
-        }
-
-        /* ── Mandatory Star Marker ── */
-        .label-star {
-            color: var(--red);
-            font-weight: 800;
-            margin-left: 2px;
-        }
-
-        /* ── Marketplace Template Grid ── */
-        .marketplace-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-            gap: 16px;
-            margin-bottom: 24px;
-        }
-
-        .marketplace-card {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 20px;
-            cursor: pointer;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .marketplace-card:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: var(--purple-l);
-            transform: translateY(-4px);
-            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3);
-        }
-
-        .marketplace-card.selected {
-            border-color: var(--purple);
-            background: rgba(124, 58, 237, 0.1);
-            box-shadow: 0 0 20px rgba(124, 58, 237, 0.2);
-        }
-
-        .tmpl-emoji {
-            font-size: 32px;
-            margin-bottom: 4px;
-        }
-
-        .tmpl-title {
-            font-size: 16px;
-            font-weight: 800;
-            color: var(--text);
-            font-family: var(--font-title);
-        }
-
-        .tmpl-desc {
-            font-size: 12px;
-            color: var(--text-3);
-            line-height: 1.5;
-            overflow: hidden;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            line-clamp: 2;
-            -webkit-box-orient: vertical;
-        }
-
-        .tmpl-tag {
-            align-self: flex-start;
-            padding: 4px 10px;
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 100px;
-            font-size: 10px;
-            font-weight: 700;
-            color: var(--text-3);
-        }
-
-        /* ── Custom Bot Section ── */
-        #customBrainSection {
-            border-top: 1px solid var(--border);
-            padding-top: 24px;
-            margin-top: 8px;
-        }
-
-        .custom-toggle-btn {
-            width: 100%;
-            padding: 16px;
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px dashed var(--border);
-            border-radius: 14px;
-            color: var(--text-2);
-            font-weight: 700;
-            font-size: 14px;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            margin-bottom: 24px;
-        }
-
-        .custom-toggle-btn:hover {
-            border-color: var(--purple);
-            color: var(--text);
-            background: rgba(255, 255, 255, 0.04);
-        }
-
-        .custom-toggle-btn i {
-            font-style: normal;
-            font-size: 18px;
-        }
-
-        /* ── Behavior Scroller ── */
-        .behavior-scroller {
-            display: flex;
-            gap: 12px;
-            overflow-x: auto;
-            padding: 8px 0 16px;
-            margin-bottom: 8px;
-            scrollbar-width: thin;
-            scrollbar-color: var(--purple) rgba(255, 255, 255, 0.05);
-        }
-
-        .behavior-scroller::-webkit-scrollbar {
-            height: 4px;
-        }
-
-        .behavior-scroller::-webkit-scrollbar-thumb {
-            background: var(--purple);
-            border-radius: 10px;
-        }
-
-        .behavior-preset {
-            flex-shrink: 0;
-            padding: 10px 16px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            color: var(--text-2);
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .behavior-preset:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: var(--purple-l);
-            transform: translateY(-2px);
-        }
-
-        .behavior-preset.active {
-            background: rgba(124, 58, 237, 0.1);
-            border-color: var(--purple);
-            color: var(--text);
-        }
-
-        /* ── Confirmation Modal ── */
-        .confirm-modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.8);
-            backdrop-filter: blur(10px);
-            z-index: 2000;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            transition: opacity 0.3s;
-        }
-
-        .confirm-modal-overlay.open {
-            display: flex;
-            opacity: 1;
-        }
-
-        .confirm-modal {
-            background: #0f111a;
-            border: 1px solid var(--border);
-            border-radius: 24px;
-            width: 100%;
-            max-width: 480px;
-            padding: 32px;
-            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
-            transform: scale(0.95);
-            transition: transform 0.3s;
-        }
-
-        .confirm-modal-overlay.open .confirm-modal {
-            transform: scale(1);
-        }
-
-        .confirm-emoji {
-            font-size: 48px;
-            margin-bottom: 20px;
-        }
-
-        .confirm-title {
-            font-size: 24px;
-            font-weight: 800;
-            font-family: var(--font-title);
-            color: var(--text);
-            margin-bottom: 8px;
-        }
-
-        .confirm-desc {
-            font-size: 14px;
-            color: var(--text-3);
-            line-height: 1.6;
-            margin-bottom: 24px;
-        }
-
-        .confirm-details {
-            background: rgba(255, 255, 255, 0.03);
-            border-radius: 16px;
-            padding: 16px;
-            margin-bottom: 24px;
-            font-size: 13px;
-            color: var(--text-2);
-        }
-
-        .confirm-actions {
-            display: flex;
-            gap: 12px;
-        }
-
-        .confirm-actions .cta-btn {
-            flex: 1;
-        }
-
-        /* ── Advanced Settings configured indicator ── */
-        .adv-configured-badge {
-            padding: 3px 10px;
-            border-radius: 100px;
-            font-size: 10px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            background: rgba(74, 222, 128, 0.1);
-            color: var(--green);
-            border: 1px solid rgba(74, 222, 128, 0.2);
-            z-index: 1;
-            margin-left: auto;
-        }
-
-        /* Alignment and Box-fitting Fixes */
-        .marketplace-card,
-        .behavior-preset,
-        .knowledge-item,
-        .confirm-modal,
-        .adv-settings-panel {
-            overflow: hidden;
-            word-wrap: break-word;
-            overflow-wrap: break-word;
-        }
-
-        .tmpl-title,
-        .tmpl-desc,
-        .tmbar-title,
-        .tmbar-sub,
-        .adv-trigger-title,
-        .adv-trigger-sub {
-            white-space: normal !important;
-            word-break: break-word;
-            line-height: 1.4;
-        }
-
-        .behavior-preset {
-            white-space: nowrap;
-            max-width: 250px;
-        }
-
-        .form-textarea {
-            resize: vertical;
-            max-height: 400px;
-        }
-
-        /* ── Locked Panel State ── */
-        .wizard-panel.locked {
-            opacity: 0.5;
-            pointer-events: none;
-            filter: blur(1px) grayscale(0.3);
-            user-select: none;
-        }
-
-        .template-active-bar {
-            display: none;
-            background: rgba(124, 58, 237, 0.12);
-            border: 1px solid rgba(124, 58, 237, 0.3);
-            padding: 16px 24px;
-            border-radius: 16px;
-            margin-bottom: 32px;
-            align-items: center;
-            gap: 16px;
-            animation: slideDown 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
-        }
-
-        .template-active-bar.show {
-            display: flex;
-        }
-
-        .tmbar-icon {
-            font-size: 24px;
-        }
-
-        .tmbar-info {
-            flex: 1;
-        }
-
-        .tmbar-title {
-            font-weight: 800;
-            font-family: var(--font-title);
-            color: var(--text);
-            font-size: 15px;
-        }
-
-        .tmbar-sub {
-            font-size: 12px;
-            color: var(--text-3);
-        }
-
-        @keyframes slideDown {
-            from {
-                opacity: 0;
-                transform: translateY(-10px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* ── Advanced Settings Modal ── */
-        .adv-settings-overlay {
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.75);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            z-index: 9999;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 40px;
-            animation: advFadeIn 0.3s ease;
-        }
-
-        .adv-settings-overlay.open {
-            display: flex;
-        }
-
-        @keyframes advFadeIn {
-            from {
-                opacity: 0;
-            }
-
-            to {
-                opacity: 1;
-            }
-        }
-
-        .adv-settings-panel {
-            width: 100%;
-            max-width: 580px;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 20px;
-            overflow: hidden;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(124, 58, 237, 0.08);
-            animation: advSlideUp 0.35s cubic-bezier(0.165, 0.84, 0.44, 1);
-        }
-
-        @keyframes advSlideUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px) scale(0.97);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
-        }
-
-        .adv-settings-header {
-            padding: 28px 32px 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .adv-settings-header-icon {
-            width: 48px;
-            height: 48px;
-            background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(250, 204, 21, 0.1));
-            border: 1px solid rgba(124, 58, 237, 0.25);
-            border-radius: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-        }
-
-        .adv-settings-header-text h2 {
-            font-family: var(--font-title);
-            font-size: 22px;
-            font-weight: 800;
-            color: var(--text);
-            margin: 0 0 2px;
-        }
-
-        .adv-settings-header-text p {
-            font-size: 13px;
-            color: var(--text-3);
-            margin: 0;
-        }
-
-        .adv-settings-close {
-            margin-left: auto;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            color: var(--text-3);
-            font-size: 18px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s;
-        }
-
-        .adv-settings-close:hover {
-            background: rgba(239, 68, 68, 0.1);
-            color: #fca5a5;
-            border-color: rgba(239, 68, 68, 0.2);
-        }
-
-        .adv-settings-body {
-            padding: 28px 32px;
-            display: flex;
-            flex-direction: column;
-            gap: 28px;
-        }
-
-        .adv-setting-block {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .adv-setting-label {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .adv-setting-label-icon {
-            width: 32px;
-            height: 32px;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 16px;
-        }
-
-        .adv-setting-label-text {
-            font-weight: 700;
-            font-family: var(--font-title);
-            font-size: 15px;
-            color: var(--text);
-        }
-
-        .adv-setting-label-val {
-            margin-left: auto;
-            font-size: 14px;
-            font-weight: 800;
-            color: var(--purple-l);
-            font-family: var(--font-title);
-        }
-
-        .adv-setting-desc {
-            font-size: 12px;
-            color: var(--text-3);
-            line-height: 1.5;
-        }
-
-        .adv-settings-footer {
-            padding: 20px 32px 28px;
-            border-top: 1px solid rgba(255, 255, 255, 0.06);
-            display: flex;
-            justify-content: flex-end;
-            gap: 12px;
-        }
-
-        .adv-confirm-btn {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 12px 28px;
-            background: var(--grad);
-            color: #fff;
-            border: none;
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: 700;
-            font-family: var(--font-title);
-            cursor: pointer;
-            transition: all 0.3s;
-            box-shadow: 0 4px 16px rgba(124, 58, 237, 0.3);
-        }
-
-        .adv-confirm-btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.4);
-        }
-
-        .adv-reset-btn {
-            padding: 12px 24px;
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--text-2);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: 600;
-            font-family: var(--font);
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .adv-reset-btn:hover {
-            background: rgba(255, 255, 255, 0.08);
-            color: var(--text);
-        }
-
-        /* Response length buttons in advanced settings */
-        .adv-len-grid {
-            display: flex;
-            gap: 10px;
-        }
-
-        .adv-len-btn {
-            flex: 1;
-            padding: 12px 16px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 10px;
-            color: var(--text-2);
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-            text-align: center;
-        }
-
-        .adv-len-btn:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: rgba(255, 255, 255, 0.15);
-        }
-
-        .adv-len-btn.active {
-            background: rgba(124, 58, 237, 0.12);
-            border-color: var(--purple);
-            color: var(--purple-l);
-            box-shadow: 0 0 12px rgba(124, 58, 237, 0.1);
-        }
-
-        /* ── Model Picker Items ── */
-        .model-pick-item {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            padding: 14px 16px;
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 12px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .model-pick-item:hover {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: rgba(255, 255, 255, 0.12);
-        }
-
-        .model-pick-item.selected {
-            background: rgba(124, 58, 237, 0.1);
-            border-color: var(--purple);
-            box-shadow: 0 0 16px rgba(124, 58, 237, 0.1);
-        }
-
-        .model-pick-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-            flex-shrink: 0;
-        }
-
-        .model-pick-info {
-            flex: 1;
-            min-width: 0;
-        }
-
-        .model-pick-name {
-            font-weight: 700;
-            font-family: var(--font-title);
-            font-size: 14px;
-            color: var(--text);
-        }
-
-        .model-pick-provider {
-            font-size: 11px;
-            color: var(--text-3);
-            font-weight: 600;
-        }
-
-        .model-pick-check {
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            border: 2px solid rgba(255, 255, 255, 0.15);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-            transition: all 0.2s;
-            flex-shrink: 0;
-        }
-
-        .model-pick-item.selected .model-pick-check {
-            background: var(--purple);
-            border-color: var(--purple);
-            color: #fff;
-        }
-
-        /* ── Global Layout & Alignment Fixes ── */
-        * {
-            box-sizing: border-box;
-            max-width: 100%;
-        }
-
-        body {
-            overflow-x: hidden;
-            word-wrap: break-word;
-            overflow-wrap: break-word;
-        }
-
-        .builder-wrap {
-            width: 100%;
-            max-width: 1000px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-
-        .form-group {
-            width: 100%;
-            margin-bottom: 24px;
-        }
-
-        .form-input,
-        .form-textarea,
-        .form-select {
-            width: 100%;
-            display: block;
-            max-width: 100%;
-        }
-
-        .wizard-panel {
-            width: 100%;
-        }
+      .preview-chat {
+        background: rgba(1, 1, 3, 0.92);
+        /* Sharp Black-Ice */
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        margin-top: 24px;
+        min-height: 300px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        backdrop-filter: blur(40px);
+        -webkit-backdrop-filter: blur(40px);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      .preview-msg {
+        max-width: 80%;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-size: 14px;
+        line-height: 1.5;
+        word-wrap: break-word;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        white-space: pre-wrap;
+        max-height: 400px;
+        overflow-y: auto;
+      }
+
+      .preview-msg.ai {
+        background: rgba(255, 255, 255, 0.08);
+        /* Slightly more visible */
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        align-self: flex-start;
+      }
+
+      .preview-msg.user {
+        background: var(--grad);
+        color: #fff;
+        align-self: flex-end;
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+        font-weight: 600;
+      }
+
+      .preview-msg.ai.error {
+        background: rgba(239, 44, 44, 0.1);
+        border-color: rgba(239, 44, 44, 0.2);
+        color: #fca5a5;
+      }
+
+      .typing-dots {
+        display: inline-flex;
+        gap: 4px;
+      }
+
+      .typing-dots span {
+        width: 4px;
+        height: 4px;
+        background: var(--text-2);
+        border-radius: 50%;
+        animation: pulse 1s infinite alternate;
+      }
+
+      .typing-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+
+      .typing-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+      }
+
+      @keyframes pulse {
+        from {
+          opacity: 0.3;
+          transform: scale(0.8);
+        }
+
+        to {
+          opacity: 1;
+          transform: scale(1.2);
+        }
+      }
+
+      .preview-input {
+        display: flex;
+        gap: 10px;
+        margin-top: auto;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+
+      .preview-input input {
+        flex: 1;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        color: var(--text);
+        font-size: 14px;
+        font-family: var(--font);
+        outline: none;
+      }
+
+      .knowledge-items {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .knowledge-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        font-size: 13px;
+        color: var(--text-2);
+        transition: all 0.2s;
+        position: relative;
+      }
+
+      .knowledge-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--purple-l);
+        color: var(--text);
+      }
+
+      .ki-del {
+        margin-left: auto;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 16px;
+        line-height: 1;
+      }
+
+      .ki-del:hover {
+        background: var(--red);
+        color: #fff;
+      }
+
+      .summary-card {
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 24px;
+        height: 100%;
+      }
+
+      .summary-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
+
+      .summary-item:last-child {
+        border-bottom: none;
+      }
+
+      .summary-label {
+        color: var(--text-3);
+        font-weight: 700;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .summary-val {
+        color: var(--text);
+        font-weight: 600;
+        font-size: 14px;
+      }
+
+      .slider-wrap {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .slider-wrap input[type="range"] {
+        flex: 1;
+      }
+
+      .slider-val {
+        min-width: 32px;
+        text-align: right;
+        font-weight: 700;
+        color: var(--purple-l);
+      }
+
+      /* ── Advanced Settings Button ── */
+      .advanced-settings-trigger {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 16px 20px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        color: var(--text-2);
+        font-size: 14px;
+        font-weight: 600;
+        font-family: var(--font);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .advanced-settings-trigger::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          135deg,
+          rgba(124, 58, 237, 0.05) 0%,
+          rgba(250, 204, 21, 0.03) 100%
+        );
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+
+      .advanced-settings-trigger:hover {
+        border-color: var(--purple);
+        border-style: solid;
+        color: var(--text);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(124, 58, 237, 0.15);
+      }
+
+      .advanced-settings-trigger:hover::before {
+        opacity: 1;
+      }
+
+      .adv-trigger-icon {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(
+          135deg,
+          rgba(124, 58, 237, 0.15),
+          rgba(250, 204, 21, 0.1)
+        );
+        border: 1px solid rgba(124, 58, 237, 0.2);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        flex-shrink: 0;
+      }
+
+      .adv-trigger-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 1;
+      }
+
+      .adv-trigger-title {
+        font-weight: 700;
+        font-family: var(--font-title);
+        font-size: 15px;
+        color: var(--text);
+      }
+
+      .adv-trigger-sub {
+        font-size: 12px;
+        color: var(--text-3);
+        font-weight: 500;
+      }
+
+      .adv-trigger-arrow {
+        margin-left: auto;
+        font-size: 18px;
+        color: var(--text-3);
+        transition: transform 0.3s;
+        z-index: 1;
+      }
+
+      .advanced-settings-trigger:hover .adv-trigger-arrow {
+        transform: translateX(4px);
+        color: var(--purple-l);
+      }
+
+      /* ── Mandatory Star Marker ── */
+      .label-star {
+        color: var(--red);
+        font-weight: 800;
+        margin-left: 2px;
+      }
+
+      /* ── Marketplace Template Grid ── */
+      .marketplace-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      .marketplace-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .marketplace-card:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--purple-l);
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3);
+      }
+
+      .marketplace-card.selected {
+        border-color: var(--purple);
+        background: rgba(124, 58, 237, 0.1);
+        box-shadow: 0 0 20px rgba(124, 58, 237, 0.2);
+      }
+
+      .tmpl-emoji {
+        font-size: 32px;
+        margin-bottom: 4px;
+      }
+
+      .tmpl-title {
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--text);
+        font-family: var(--font-title);
+      }
+
+      .tmpl-desc {
+        font-size: 12px;
+        color: var(--text-3);
+        line-height: 1.5;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+
+      .tmpl-tag {
+        align-self: flex-start;
+        padding: 4px 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 100px;
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--text-3);
+      }
+
+      /* ── Custom Bot Section ── */
+      #customBrainSection {
+        border-top: 1px solid var(--border);
+        padding-top: 24px;
+        margin-top: 8px;
+      }
+
+      .custom-toggle-btn {
+        width: 100%;
+        padding: 16px;
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px dashed var(--border);
+        border-radius: 14px;
+        color: var(--text-2);
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 24px;
+      }
+
+      .custom-toggle-btn:hover {
+        border-color: var(--purple);
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .custom-toggle-btn i {
+        font-style: normal;
+        font-size: 18px;
+      }
+
+      /* ── Behavior Scroller ── */
+      .behavior-scroller {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        padding: 8px 0 16px;
+        margin-bottom: 8px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--purple) rgba(255, 255, 255, 0.05);
+      }
+
+      .behavior-scroller::-webkit-scrollbar {
+        height: 4px;
+      }
+
+      .behavior-scroller::-webkit-scrollbar-thumb {
+        background: var(--purple);
+        border-radius: 10px;
+      }
+
+      .behavior-preset {
+        flex-shrink: 0;
+        padding: 10px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .behavior-preset:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--purple-l);
+        transform: translateY(-2px);
+      }
+
+      .behavior-preset.active {
+        background: rgba(124, 58, 237, 0.1);
+        border-color: var(--purple);
+        color: var(--text);
+      }
+
+      /* ── Confirmation Modal ── */
+      .confirm-modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(10px);
+        z-index: 2000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+
+      .confirm-modal-overlay.open {
+        display: flex;
+        opacity: 1;
+      }
+
+      .confirm-modal {
+        background: #0f111a;
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        width: 100%;
+        max-width: 480px;
+        padding: 32px;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+        transform: scale(0.95);
+        transition: transform 0.3s;
+      }
+
+      .confirm-modal-overlay.open .confirm-modal {
+        transform: scale(1);
+      }
+
+      .confirm-emoji {
+        font-size: 48px;
+        margin-bottom: 20px;
+      }
+
+      .confirm-title {
+        font-size: 24px;
+        font-weight: 800;
+        font-family: var(--font-title);
+        color: var(--text);
+        margin-bottom: 8px;
+      }
+
+      .confirm-desc {
+        font-size: 14px;
+        color: var(--text-3);
+        line-height: 1.6;
+        margin-bottom: 24px;
+      }
+
+      .confirm-details {
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: 16px;
+        padding: 16px;
+        margin-bottom: 24px;
+        font-size: 13px;
+        color: var(--text-2);
+      }
+
+      .confirm-actions {
+        display: flex;
+        gap: 12px;
+      }
+
+      .confirm-actions .cta-btn {
+        flex: 1;
+      }
+
+      /* ── Advanced Settings configured indicator ── */
+      .adv-configured-badge {
+        padding: 3px 10px;
+        border-radius: 100px;
+        font-size: 10px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        background: rgba(74, 222, 128, 0.1);
+        color: var(--green);
+        border: 1px solid rgba(74, 222, 128, 0.2);
+        z-index: 1;
+        margin-left: auto;
+      }
+
+      /* Alignment and Box-fitting Fixes */
+      .marketplace-card,
+      .behavior-preset,
+      .knowledge-item,
+      .confirm-modal,
+      .adv-settings-panel {
+        overflow: hidden;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+      }
+
+      .tmpl-title,
+      .tmpl-desc,
+      .tmbar-title,
+      .tmbar-sub,
+      .adv-trigger-title,
+      .adv-trigger-sub {
+        white-space: normal !important;
+        word-break: break-word;
+        line-height: 1.4;
+      }
+
+      .behavior-preset {
+        white-space: nowrap;
+        max-width: 250px;
+      }
+
+      .form-textarea {
+        resize: vertical;
+        max-height: 400px;
+      }
+
+      /* ── Locked Panel State ── */
+      .wizard-panel.locked {
+        opacity: 0.5;
+        pointer-events: none;
+        filter: blur(1px) grayscale(0.3);
+        user-select: none;
+      }
+
+      .template-active-bar {
+        display: none;
+        background: rgba(124, 58, 237, 0.12);
+        border: 1px solid rgba(124, 58, 237, 0.3);
+        padding: 16px 24px;
+        border-radius: 16px;
+        margin-bottom: 32px;
+        align-items: center;
+        gap: 16px;
+        animation: slideDown 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+      }
+
+      .template-active-bar.show {
+        display: flex;
+      }
+
+      .tmbar-icon {
+        font-size: 24px;
+      }
+
+      .tmbar-info {
+        flex: 1;
+      }
+
+      .tmbar-title {
+        font-weight: 800;
+        font-family: var(--font-title);
+        color: var(--text);
+        font-size: 15px;
+      }
+
+      .tmbar-sub {
+        font-size: 12px;
+        color: var(--text-3);
+      }
+
+      @keyframes slideDown {
+        from {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* ── Advanced Settings Modal ── */
+      .adv-settings-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.75);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        z-index: 9999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 40px;
+        animation: advFadeIn 0.3s ease;
+      }
+
+      .adv-settings-overlay.open {
+        display: flex;
+      }
+
+      @keyframes advFadeIn {
+        from {
+          opacity: 0;
+        }
+
+        to {
+          opacity: 1;
+        }
+      }
+
+      .adv-settings-panel {
+        width: 100%;
+        max-width: 580px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow:
+          0 25px 60px rgba(0, 0, 0, 0.6),
+          0 0 40px rgba(124, 58, 237, 0.08);
+        animation: advSlideUp 0.35s cubic-bezier(0.165, 0.84, 0.44, 1);
+      }
+
+      @keyframes advSlideUp {
+        from {
+          opacity: 0;
+          transform: translateY(30px) scale(0.97);
+        }
+
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      .adv-settings-header {
+        padding: 28px 32px 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .adv-settings-header-icon {
+        width: 48px;
+        height: 48px;
+        background: linear-gradient(
+          135deg,
+          rgba(124, 58, 237, 0.2),
+          rgba(250, 204, 21, 0.1)
+        );
+        border: 1px solid rgba(124, 58, 237, 0.25);
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+      }
+
+      .adv-settings-header-text h2 {
+        font-family: var(--font-title);
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--text);
+        margin: 0 0 2px;
+      }
+
+      .adv-settings-header-text p {
+        font-size: 13px;
+        color: var(--text-3);
+        margin: 0;
+      }
+
+      .adv-settings-close {
+        margin-left: auto;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--text-3);
+        font-size: 18px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+      }
+
+      .adv-settings-close:hover {
+        background: rgba(239, 68, 68, 0.1);
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.2);
+      }
+
+      .adv-settings-body {
+        padding: 28px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      .adv-setting-block {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .adv-setting-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .adv-setting-label-icon {
+        width: 32px;
+        height: 32px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+      }
+
+      .adv-setting-label-text {
+        font-weight: 700;
+        font-family: var(--font-title);
+        font-size: 15px;
+        color: var(--text);
+      }
+
+      .adv-setting-label-val {
+        margin-left: auto;
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--purple-l);
+        font-family: var(--font-title);
+      }
+
+      .adv-setting-desc {
+        font-size: 12px;
+        color: var(--text-3);
+        line-height: 1.5;
+      }
+
+      .adv-settings-footer {
+        padding: 20px 32px 28px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+      }
+
+      .adv-confirm-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 28px;
+        background: var(--grad);
+        color: #fff;
+        border: none;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 700;
+        font-family: var(--font-title);
+        cursor: pointer;
+        transition: all 0.3s;
+        box-shadow: 0 4px 16px rgba(124, 58, 237, 0.3);
+      }
+
+      .adv-confirm-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(124, 58, 237, 0.4);
+      }
+
+      .adv-reset-btn {
+        padding: 12px 24px;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-2);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        font-family: var(--font);
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .adv-reset-btn:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text);
+      }
+
+      /* Response length buttons in advanced settings */
+      .adv-len-grid {
+        display: flex;
+        gap: 10px;
+      }
+
+      .adv-len-btn {
+        flex: 1;
+        padding: 12px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+      }
+
+      .adv-len-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.15);
+      }
+
+      .adv-len-btn.active {
+        background: rgba(124, 58, 237, 0.12);
+        border-color: var(--purple);
+        color: var(--purple-l);
+        box-shadow: 0 0 12px rgba(124, 58, 237, 0.1);
+      }
+
+      /* ── Model Picker Items ── */
+      .model-pick-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 16px;
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .model-pick-item:hover {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+
+      .model-pick-item.selected {
+        background: rgba(124, 58, 237, 0.1);
+        border-color: var(--purple);
+        box-shadow: 0 0 16px rgba(124, 58, 237, 0.1);
+      }
+
+      .model-pick-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+      }
+
+      .model-pick-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .model-pick-name {
+        font-weight: 700;
+        font-family: var(--font-title);
+        font-size: 14px;
+        color: var(--text);
+      }
+
+      .model-pick-provider {
+        font-size: 11px;
+        color: var(--text-3);
+        font-weight: 600;
+      }
+
+      .model-pick-check {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.15);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        transition: all 0.2s;
+        flex-shrink: 0;
+      }
+
+      .model-pick-item.selected .model-pick-check {
+        background: var(--purple);
+        border-color: var(--purple);
+        color: #fff;
+      }
+
+      /* ── Global Layout & Alignment Fixes ── */
+      * {
+        box-sizing: border-box;
+        max-width: 100%;
+      }
+
+      body {
+        overflow-x: hidden;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+      }
+
+      .builder-wrap {
+        width: 100%;
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      .form-group {
+        width: 100%;
+        margin-bottom: 24px;
+      }
+
+      .form-input,
+      .form-textarea,
+      .form-select {
+        width: 100%;
+        display: block;
+        max-width: 100%;
+      }
+
+      .wizard-panel {
+        width: 100%;
+      }
     </style>
-</head>
+  </head>
 
-<body>
+  <body>
     <canvas id="space-canvas"></canvas>
     <div id="platformNav"></div>
 
     <div class="builder-wrap">
-        <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px">
-            <a href="#" onclick="window.history.back(); return false;"
-                style="color:var(--text-2);font-size:13px;text-decoration:none">← Back</a>
-        </div>
-        <h1 class="builder-title" id="pageTitle">Create Your Bot</h1>
-        <p class="builder-sub">Set up your AI bot in 4 steps — no code required.</p>
+      <div
+        style="
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          margin-bottom: 6px;
+        "
+      >
+        <a
+          href="#"
+          onclick="
+            window.history.back();
+            return false;
+          "
+          style="color: var(--text-2); font-size: 13px; text-decoration: none"
+          >← Back</a
+        >
+      </div>
+      <h1 class="builder-title" id="pageTitle">Create Your Bot</h1>
+      <p class="builder-sub">
+        Set up your AI bot in 4 steps — no code required.
+      </p>
 
-        <!-- Mode Selection (Step 0) -->
-        <div id="modeSelectionContainer" style="display: none;">
-            <div style="display:flex; flex-direction:column; align-items:center; margin-top: 40px;">
-                <h2 style="font-family:var(--font-title); font-size:28px; margin-bottom: 24px; text-align: center;">How
-                    would you like to start?</h2>
+      <!-- Mode Selection (Step 0) -->
+      <div id="modeSelectionContainer" style="display: none">
+        <div
+          style="
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 40px;
+          "
+        >
+          <h2
+            style="
+              font-family: var(--font-title);
+              font-size: 28px;
+              margin-bottom: 24px;
+              text-align: center;
+            "
+          >
+            How would you like to start?
+          </h2>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+              gap: 24px;
+              margin-top: 20px;
+              width: 100%;
+              max-width: 800px;
+            "
+          >
+            <div
+              class="marketplace-card"
+              style="text-align: center; padding: 40px 24px"
+              onclick="window.location.href = 'marketplace.html'"
+            >
+              <div style="font-size: 56px; margin-bottom: 20px">🛍️</div>
+              <h3
+                style="
+                  font-family: var(--font-title);
+                  font-size: 20px;
+                  font-weight: 800;
+                  margin-bottom: 12px;
+                "
+              >
+                Ready-to-Go Marketplace
+              </h3>
+              <p
+                style="color: var(--text-3); font-size: 14px; line-height: 1.6"
+              >
+                Browse 70+ pre-made templates for support, sales, developers and
+                more. Install in 1-click.
+              </p>
+            </div>
+            <div
+              class="marketplace-card"
+              style="text-align: center; padding: 40px 24px"
+              onclick="startCustomMode()"
+            >
+              <div style="font-size: 56px; margin-bottom: 20px">🛠️</div>
+              <h3
+                style="
+                  font-family: var(--font-title);
+                  font-size: 20px;
+                  font-weight: 800;
+                  margin-bottom: 12px;
+                "
+              >
+                Custom Bot
+              </h3>
+              <p
+                style="color: var(--text-3); font-size: 14px; line-height: 1.6"
+              >
+                Build a bot from scratch. Fully configure its brain, identity,
+                and advanced knowledge.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="wizardContainer" style="display: none">
+        <!-- Step indicators -->
+        <div class="wizard-steps">
+          <div class="wizard-step active" id="ws1" onclick="goStep(1)">
+            1 — Identity
+          </div>
+          <div class="wizard-step" id="ws2" onclick="goStep(2)">
+            2 — AI Brain
+          </div>
+          <div class="wizard-step" id="ws3" onclick="goStep(3)">
+            3 — Knowledge (Optional)
+          </div>
+          <div class="wizard-step" id="ws4" onclick="goStep(4)">
+            4 — Preview
+          </div>
+        </div>
+
+        <!-- STEP 1: Identity -->
+        <div class="wizard-panel show" id="panel1">
+          <div class="form-group">
+            <label class="form-label"
+              >Bot Name <span class="label-star">*</span></label
+            >
+            <input
+              class="form-input"
+              id="botName"
+              placeholder="e.g. Support Hero, Sales Max…"
+              oninput="updatePreview()"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Avatar Emoji <span>Pick one</span></label>
+            <div class="emoji-grid" id="emojiGrid"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label"
+              >Short Description <span>Optional</span></label
+            >
+            <input
+              class="form-input"
+              id="botDesc"
+              placeholder="What does this bot do?"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select class="form-select" id="botCat">
+              <option value="support">Customer Support</option>
+              <option value="sales">Sales</option>
+              <option value="education">Education</option>
+              <option value="developer">Developer</option>
+              <option value="entertainment">Entertainment</option>
+              <option value="health">Health & Fitness</option>
+              <option value="finance">Finance</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="wizard-nav">
+            <div></div>
+            <button class="cta-btn cta-primary" onclick="nextStep(1)">
+              Next: AI Brain →
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: AI Brain -->
+        <div class="wizard-panel" id="panel2">
+          <div
+            class="form-group"
+            style="
+              border: 1px solid var(--border);
+              border-radius: 16px;
+              padding: 24px;
+              background: rgba(255, 255, 255, 0.02);
+            "
+          >
+            <label
+              class="form-label"
+              style="font-size: 16px; margin-bottom: 12px"
+              >Define how your bot behaves
+              <span class="label-star">*</span></label
+            >
+
+            <!-- Ready-made behavior integrated -->
+            <div style="margin-bottom: 20px">
+              <label
+                class="form-label"
+                style="font-size: 11px; opacity: 0.7; margin-bottom: 8px"
+                >Quick-Apply Personality Presets:</label
+              >
+              <div class="behavior-scroller" id="behaviorScroller">
+                <!-- Behaviors rendered by JS -->
+              </div>
+            </div>
+
+            <textarea
+              class="form-textarea"
+              id="systemPrompt"
+              rows="8"
+              placeholder="You are a helpful assistant named {botName}. You help users with…"
+              style="
+                background: rgba(0, 0, 0, 0.3);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+              "
+            ></textarea>
+            <p
+              class="form-help"
+              style="
+                margin-top: 12px;
+                font-size: 12px;
+                color: var(--text-3);
+                line-height: 1.5;
+              "
+            >
+              Describe your bot's personality, tone, and specific knowledge
+              limits. Use the presets above to start fast!
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">AI Model</label>
+            <div
+              style="
+                padding: 16px 20px;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 14px;
+                display: flex;
+                align-items: center;
+                gap: 14px;
+              "
+            >
+              <div
+                id="modelDisplayIcon"
+                style="
+                  width: 40px;
+                  height: 40px;
+                  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+                  border-radius: 10px;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-size: 20px;
+                  flex-shrink: 0;
+                "
+              >
+                🤗
+              </div>
+              <div style="flex: 1">
                 <div
-                    style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin-top: 20px; width: 100%; max-width: 800px;">
-                    <div class="marketplace-card" style="text-align: center; padding: 40px 24px;"
-                        onclick="window.location.href='marketplace.html'">
-                        <div style="font-size: 56px; margin-bottom: 20px;">🛍️</div>
-                        <h3
-                            style="font-family:var(--font-title); font-size:20px; font-weight:800; margin-bottom: 12px;">
-                            Ready-to-Go Marketplace</h3>
-                        <p style="color:var(--text-3); font-size:14px; line-height:1.6;">Browse 70+ pre-made templates
-                            for support, sales, developers and more. Install in 1-click.</p>
-                    </div>
-                    <div class="marketplace-card" style="text-align: center; padding: 40px 24px;"
-                        onclick="startCustomMode()">
-                        <div style="font-size: 56px; margin-bottom: 20px;">🛠️</div>
-                        <h3
-                            style="font-family:var(--font-title); font-size:20px; font-weight:800; margin-bottom: 12px;">
-                            Custom Bot</h3>
-                        <p style="color:var(--text-3); font-size:14px; line-height:1.6;">Build a bot from scratch. Fully
-                            configure its brain, identity, and advanced knowledge.</p>
-                    </div>
+                  id="currentModelName"
+                  style="
+                    font-weight: 700;
+                    font-family: var(--font-title);
+                    font-size: 14px;
+                    color: var(--text);
+                  "
+                >
+                  HuggingFace (Default)
                 </div>
-            </div>
-        </div>
-
-        <div id="wizardContainer" style="display: none;">
-            <!-- Step indicators -->
-            <div class="wizard-steps">
-                <div class="wizard-step active" id="ws1" onclick="goStep(1)">1 — Identity</div>
-                <div class="wizard-step" id="ws2" onclick="goStep(2)">2 — AI Brain</div>
-                <div class="wizard-step" id="ws3" onclick="goStep(3)">3 — Knowledge (Optional)</div>
-                <div class="wizard-step" id="ws4" onclick="goStep(4)">4 — Preview</div>
-            </div>
-
-            <!-- STEP 1: Identity -->
-            <div class="wizard-panel show" id="panel1">
-                <div class="form-group">
-                    <label class="form-label">Bot Name <span class="label-star">*</span></label>
-                    <input class="form-input" id="botName" placeholder="e.g. Support Hero, Sales Max…"
-                        oninput="updatePreview()" />
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Avatar Emoji <span>Pick one</span></label>
-                    <div class="emoji-grid" id="emojiGrid"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Short Description <span>Optional</span></label>
-                    <input class="form-input" id="botDesc" placeholder="What does this bot do?" />
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Category</label>
-                    <select class="form-select" id="botCat">
-                        <option value="support">Customer Support</option>
-                        <option value="sales">Sales</option>
-                        <option value="education">Education</option>
-                        <option value="developer">Developer</option>
-                        <option value="entertainment">Entertainment</option>
-                        <option value="health">Health & Fitness</option>
-                        <option value="finance">Finance</option>
-                        <option value="other">Other</option>
-                    </select>
-                </div>
-                <div class="wizard-nav">
-                    <div></div>
-                    <button class="cta-btn cta-primary" onclick="nextStep(1)">Next: AI Brain →</button>
-                </div>
-
-            </div>
-
-            <!-- STEP 2: AI Brain -->
-            <div class="wizard-panel" id="panel2">
-                <div class="form-group"
-                    style="border: 1px solid var(--border); border-radius: 16px; padding: 24px; background: rgba(255,255,255,0.02);">
-                    <label class="form-label" style="font-size: 16px; margin-bottom: 12px;">Define how your bot behaves
-                        <span class="label-star">*</span></label>
-
-                    <!-- Ready-made behavior integrated -->
-                    <div style="margin-bottom: 20px;">
-                        <label class="form-label" style="font-size: 11px; opacity: 0.7; margin-bottom: 8px;">Quick-Apply
-                            Personality Presets:</label>
-                        <div class="behavior-scroller" id="behaviorScroller">
-                            <!-- Behaviors rendered by JS -->
-                        </div>
-                    </div>
-
-                    <textarea class="form-textarea" id="systemPrompt" rows="8"
-                        placeholder="You are a helpful assistant named {botName}. You help users with…"
-                        style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);"></textarea>
-                    <p class="form-help"
-                        style="margin-top:12px; font-size:12px; color:var(--text-3); line-height: 1.5;">
-                        Describe your bot's personality, tone, and specific knowledge limits. Use the presets above to
-                        start
-                        fast!</p>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">AI Model</label>
-                    <div
-                        style="padding:16px 20px;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;gap:14px;">
-                        <div id="modelDisplayIcon"
-                            style="width:40px;height:40px;background:linear-gradient(135deg,#7c3aed,#6d28d9);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">
-                            🤗</div>
-                        <div style="flex:1;">
-                            <div id="currentModelName"
-                                style="font-weight:700;font-family:var(--font-title);font-size:14px;color:var(--text);">
-                                HuggingFace (Default)</div>
-                            <div id="currentModelProvider" style="font-size:11px;color:var(--text-3);font-weight:600;">
-                                Open-Source AI</div>
-                        </div>
-                        <button class="cta-btn cta-ghost" onclick="openModelPicker()" type="button"
-                            style="padding:6px 12px;font-size:12px;border-radius:8px;">Change Model</button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <button class="advanced-settings-trigger" onclick="openTuningSettings()" type="button">
-                        <div class="adv-trigger-icon">🎛️</div>
-                        <div class="adv-trigger-text">
-                            <span class="adv-trigger-title">Advanced Tuning</span>
-                            <span class="adv-trigger-sub">Creativity, response length & style</span>
-                        </div>
-                        <span class="adv-configured-badge" id="tuningBadge" style="display:none">Tuned</span>
-                        <span class="adv-trigger-arrow">→</span>
-                    </button>
-                </div>
-
-                <div class="wizard-nav">
-                    <button class="cta-btn cta-ghost" onclick="goStep(1)">← Back</button>
-                    <button class="cta-btn cta-primary" onclick="nextStep(2)">Next: Knowledge →</button>
-                </div>
-            </div>
-
-            <!-- STEP 3: Knowledge Base (Optional Extension) -->
-            <div class="wizard-panel" id="panel3">
                 <div
-                    style="background:rgba(124,58,237,0.1); border:1px solid rgba(124,58,237,0.2); padding:16px; border-radius:12px; margin-bottom:24px;">
-                    <h3
-                        style="font-family:var(--font-title); font-size:16px; font-weight:800; color:var(--text); margin-bottom:4px;">
-                        🛠️ Advanced Knowledge Extension</h3>
-                    <p style="color:var(--text-3); font-size:12px; font-weight:600;">This page is for custom bots only.
-                        Add
-                        files or links to give your AI specialized knowledge.</p>
+                  id="currentModelProvider"
+                  style="
+                    font-size: 11px;
+                    color: var(--text-3);
+                    font-weight: 600;
+                  "
+                >
+                  Open-Source AI
                 </div>
-                <p style="color:var(--text-2);font-size:14px;margin-bottom:24px"><em>All settings here are
-                        optional.</em>
-                </p>
-                <div class="form-group">
-                    <label class="form-label">Upload Files <span>.txt, .md, .pdf</span></label>
-                    <input type="file" id="kbFileInput" multiple accept=".txt,.md,.pdf" style="display:none"
-                        onchange="addKbFiles(this)" />
-                    <button class="cta-btn cta-ghost" onclick="document.getElementById('kbFileInput').click()">📄 Choose
-                        Files</button>
-                    <div class="knowledge-items" id="kbFilesList" style="margin-top:14px"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Add URL <span>Bot will reference this page</span></label>
-                    <div style="display:flex;gap:10px">
-                        <input class="form-input" id="kbUrl" placeholder="https://your-docs.com/page" />
-                        <button class="cta-btn cta-ghost" onclick="addUrl()">Add</button>
-                    </div>
-                    <div class="knowledge-items" id="kbUrlList" style="margin-top:14px"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Manual Q&amp;A</label>
-                    <div style="display:flex;flex-direction:column;gap:10px">
-                        <input class="form-input" id="kbQ" placeholder="Question…" />
-                        <input class="form-input" id="kbA" placeholder="Answer…" />
-                        <button class="cta-btn cta-ghost" onclick="addQA()">Add Q&amp;A Pair</button>
-                    </div>
-                    <div class="knowledge-items" id="kbQaList" style="margin-top:14px"></div>
-                </div>
-                <div class="wizard-nav">
-                    <div
-                        style="flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3);">
-                        <span>💡</span> Knowledge Base is currently an <b>Advanced Feature</b>
-                    </div>
-                    <div style="display:flex; gap:12px;">
-                        <button class="cta-btn cta-ghost" onclick="goStep(2)">← Back</button>
-                        <button class="cta-btn cta-primary" onclick="nextStep(3)">Next: Preview →</button>
-                    </div>
-                </div>
+              </div>
+              <button
+                class="cta-btn cta-ghost"
+                onclick="openModelPicker()"
+                type="button"
+                style="padding: 6px 12px; font-size: 12px; border-radius: 8px"
+              >
+                Change Model
+              </button>
             </div>
+          </div>
 
-            <!-- STEP 4: Preview & Launch -->
-            <div class="wizard-panel" id="panel4">
-                <div style="display:grid; grid-template-columns: 340px 1fr; gap:32px; align-items: start;">
-                    <!-- Summary Column -->
-                    <div class="summary-card">
-                        <h3
-                            style="font-family:var(--font-title); font-size:18px; font-weight:800; color:var(--text); margin-bottom:20px; display:flex; align-items:center; gap:10px;">
-                            📋 Bot Specifications</h3>
-                        <div id="botSummary">
-                            <!-- Summary content injected by JS -->
-                        </div>
-                    </div>
+          <div class="form-group">
+            <button
+              class="advanced-settings-trigger"
+              onclick="openTuningSettings()"
+              type="button"
+            >
+              <div class="adv-trigger-icon">🎛️</div>
+              <div class="adv-trigger-text">
+                <span class="adv-trigger-title">Advanced Tuning</span>
+                <span class="adv-trigger-sub"
+                  >Creativity, response length & style</span
+                >
+              </div>
+              <span
+                class="adv-configured-badge"
+                id="tuningBadge"
+                style="display: none"
+                >Tuned</span
+              >
+              <span class="adv-trigger-arrow">→</span>
+            </button>
+          </div>
 
-                    <!-- Preview Column -->
-                    <div
-                        style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 20px; padding: 24px;">
-                        <h3
-                            style="font-family:var(--font-title); font-size:18px; font-weight:800; color:var(--text); margin-bottom:20px; display:flex; align-items:center; gap:10px;">
-                            💬 Live Laboratory</h3>
-                        <div class="preview-chat" id="previewChat" style="margin-top:0; height: 320px;">
-                            <div class="preview-msg ai" id="previewGreeting">Hi! I'm your bot. Send me a message to test
-                                me!
-                            </div>
-                        </div>
-                        <div class="preview-input" style="margin-top: 20px;">
-                            <input id="previewInput" placeholder="Send a test transmission…"
-                                onkeydown="if(event.key==='Enter')sendPreview()" />
-                            <button class="cta-btn cta-primary" onclick="sendPreview()"
-                                style="padding:10px 24px">Send</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="wizard-nav" style="margin-top:40px">
-                    <div style="display:flex;gap:12px">
-                        <button class="cta-btn cta-ghost" id="backBtnStep4" onclick="goStep(3)">← Back</button>
-                        <button class="cta-btn cta-ghost" id="editConfigBtn" onclick="goStep(1)"
-                            style="display:none; border-color: var(--purple-l); color: var(--purple-l);">✏️ Edit
-                            Configuration</button>
-                    </div>
-                    <div style="display:flex;gap:12px">
-                        <button class="cta-btn cta-ghost" onclick="saveDraft()">💾 Save Draft</button>
-                        <button class="cta-btn cta-primary" onclick="launchBot()">🚀 Deploy & Manage Channels →</button>
-                    </div>
-                </div>
-            </div>
+          <div class="wizard-nav">
+            <button class="cta-btn cta-ghost" onclick="goStep(1)">
+              ← Back
+            </button>
+            <button class="cta-btn cta-primary" onclick="nextStep(2)">
+              Next: Knowledge →
+            </button>
+          </div>
         </div>
-    </div> <!-- End of wizardContainer -->
+
+        <!-- STEP 3: Knowledge Base (Optional Extension) -->
+        <div class="wizard-panel" id="panel3">
+          <div
+            style="
+              background: rgba(124, 58, 237, 0.1);
+              border: 1px solid rgba(124, 58, 237, 0.2);
+              padding: 16px;
+              border-radius: 12px;
+              margin-bottom: 24px;
+            "
+          >
+            <h3
+              style="
+                font-family: var(--font-title);
+                font-size: 16px;
+                font-weight: 800;
+                color: var(--text);
+                margin-bottom: 4px;
+              "
+            >
+              🛠️ Advanced Knowledge Extension
+            </h3>
+            <p style="color: var(--text-3); font-size: 12px; font-weight: 600">
+              This page is for custom bots only. Add files or links to give your
+              AI specialized knowledge.
+            </p>
+          </div>
+          <p style="color: var(--text-2); font-size: 14px; margin-bottom: 24px">
+            <em>All settings here are optional.</em>
+          </p>
+          <div class="form-group">
+            <label class="form-label"
+              >Upload Files <span>.txt, .md, .pdf</span></label
+            >
+            <input
+              type="file"
+              id="kbFileInput"
+              multiple
+              accept=".txt,.md,.pdf"
+              style="display: none"
+              onchange="addKbFiles(this)"
+            />
+            <button
+              class="cta-btn cta-ghost"
+              onclick="document.getElementById('kbFileInput').click()"
+            >
+              📄 Choose Files
+            </button>
+            <div
+              class="knowledge-items"
+              id="kbFilesList"
+              style="margin-top: 14px"
+            ></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label"
+              >Add URL <span>Bot will reference this page</span></label
+            >
+            <div style="display: flex; gap: 10px">
+              <input
+                class="form-input"
+                id="kbUrl"
+                placeholder="https://your-docs.com/page"
+              />
+              <button class="cta-btn cta-ghost" onclick="addUrl()">Add</button>
+            </div>
+            <div
+              class="knowledge-items"
+              id="kbUrlList"
+              style="margin-top: 14px"
+            ></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Manual Q&amp;A</label>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <input class="form-input" id="kbQ" placeholder="Question…" />
+              <input class="form-input" id="kbA" placeholder="Answer…" />
+              <button class="cta-btn cta-ghost" onclick="addQA()">
+                Add Q&amp;A Pair
+              </button>
+            </div>
+            <div
+              class="knowledge-items"
+              id="kbQaList"
+              style="margin-top: 14px"
+            ></div>
+          </div>
+          <div class="wizard-nav">
+            <div
+              style="
+                flex: 1;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 13px;
+                color: var(--text-3);
+              "
+            >
+              <span>💡</span> Knowledge Base is currently an
+              <b>Advanced Feature</b>
+            </div>
+            <div style="display: flex; gap: 12px">
+              <button class="cta-btn cta-ghost" onclick="goStep(2)">
+                ← Back
+              </button>
+              <button class="cta-btn cta-primary" onclick="nextStep(3)">
+                Next: Preview →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 4: Preview & Launch -->
+        <div class="wizard-panel" id="panel4">
+          <div
+            style="
+              display: grid;
+              grid-template-columns: 340px 1fr;
+              gap: 32px;
+              align-items: start;
+            "
+          >
+            <!-- Summary Column -->
+            <div class="summary-card">
+              <h3
+                style="
+                  font-family: var(--font-title);
+                  font-size: 18px;
+                  font-weight: 800;
+                  color: var(--text);
+                  margin-bottom: 20px;
+                  display: flex;
+                  align-items: center;
+                  gap: 10px;
+                "
+              >
+                📋 Bot Specifications
+              </h3>
+              <div id="botSummary">
+                <!-- Summary content injected by JS -->
+              </div>
+            </div>
+
+            <!-- Preview Column -->
+            <div
+              style="
+                background: rgba(255, 255, 255, 0.02);
+                border: 1px solid var(--border);
+                border-radius: 20px;
+                padding: 24px;
+              "
+            >
+              <h3
+                style="
+                  font-family: var(--font-title);
+                  font-size: 18px;
+                  font-weight: 800;
+                  color: var(--text);
+                  margin-bottom: 20px;
+                  display: flex;
+                  align-items: center;
+                  gap: 10px;
+                "
+              >
+                💬 Live Laboratory
+              </h3>
+              <div
+                class="preview-chat"
+                id="previewChat"
+                style="margin-top: 0; height: 320px"
+              >
+                <div class="preview-msg ai" id="previewGreeting">
+                  Hi! I'm your bot. Send me a message to test me!
+                </div>
+              </div>
+              <div class="preview-input" style="margin-top: 20px">
+                <input
+                  id="previewInput"
+                  placeholder="Send a test transmission…"
+                  onkeydown="if (event.key === 'Enter') sendPreview();"
+                />
+                <button
+                  class="cta-btn cta-primary"
+                  onclick="sendPreview()"
+                  style="padding: 10px 24px"
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="wizard-nav" style="margin-top: 40px">
+            <div style="display: flex; gap: 12px">
+              <button
+                class="cta-btn cta-ghost"
+                id="backBtnStep4"
+                onclick="goStep(3)"
+              >
+                ← Back
+              </button>
+              <button
+                class="cta-btn cta-ghost"
+                id="editConfigBtn"
+                onclick="goStep(1)"
+                style="
+                  display: none;
+                  border-color: var(--purple-l);
+                  color: var(--purple-l);
+                "
+              >
+                ✏️ Edit Configuration
+              </button>
+            </div>
+            <div style="display: flex; gap: 12px">
+              <button class="cta-btn cta-ghost" onclick="saveDraft()">
+                💾 Save Draft
+              </button>
+              <button class="cta-btn cta-primary" onclick="launchBot()">
+                🚀 Deploy & Manage Channels →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
+    <!-- End of wizardContainer -->
 
     <!-- Removed Template Edit Prompt Modal per user request -->
-    <div class="adv-settings-overlay" id="modelPickerOverlay" onclick="if(event.target===this)closeModelPicker()">
-        <div class="adv-settings-panel" style="max-width:620px;">
-            <div class="adv-settings-header"
-                style="border-bottom: 1px solid rgba(255,255,255,0.06); margin-bottom: 15px;">
-                <div class="adv-settings-header-icon">🧠</div>
-                <div class="adv-settings-header-text">
-                    <h2>AI Model Picker</h2>
-                    <p>Choose your bot's engine from 50+ AI models</p>
-                </div>
-                <button class="adv-settings-close" onclick="closeModelPicker()">✕</button>
-            </div>
-            <!-- Tab: AI Model -->
-            <!-- Model List -->
-            <div style="padding:0 32px 10px;">
-                <input type="text" class="form-input" id="modelSearchInput"
-                    placeholder="🔍 Search models (e.g. GPT-4, Claude, Llama)..." oninput="filterModels()"
-                    style="width:100%;font-size:14px;">
-            </div>
-
-            <div class="adv-settings-body"
-                style="max-height:280px;overflow-y:auto;padding-top:5px; border-bottom: 1px solid rgba(255,255,255,0.06);"
-                id="modelListContainer"></div>
-
-            <div id="apiKeySection" style="display:none;padding:16px 32px;">
-                <div class="adv-setting-block" style="margin-bottom: 0;">
-                    <div class="adv-setting-label">
-                        <div class="adv-setting-label-icon">🔑</div>
-                        <span class="adv-setting-label-text">API Key for <span id="apiKeyModelName">—</span></span>
-                    </div>
-                    <input type="password" class="form-input" id="modelApiKeyInput"
-                        placeholder="Paste your API key here…" style="width:100%;font-size:14px;margin-top:8px;">
-                </div>
-            </div>
-
-            <div class="adv-settings-footer">
-                <button class="adv-reset-btn" onclick="ModelManager.resetToDefault()" type="button">↩ Default
-                    Model</button>
-                <button class="adv-confirm-btn" onclick="ModelManager.confirm()" type="button">✅ Confirm Model</button>
-            </div>
+    <div
+      class="adv-settings-overlay"
+      id="modelPickerOverlay"
+      onclick="if (event.target === this) closeModelPicker();"
+    >
+      <div class="adv-settings-panel" style="max-width: 620px">
+        <div
+          class="adv-settings-header"
+          style="
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            margin-bottom: 15px;
+          "
+        >
+          <div class="adv-settings-header-icon">🧠</div>
+          <div class="adv-settings-header-text">
+            <h2>AI Model Picker</h2>
+            <p>Choose your bot's engine from 50+ AI models</p>
+          </div>
+          <button class="adv-settings-close" onclick="closeModelPicker()">
+            ✕
+          </button>
         </div>
+        <!-- Tab: AI Model -->
+        <!-- Model List -->
+        <div style="padding: 0 32px 10px">
+          <input
+            type="text"
+            class="form-input"
+            id="modelSearchInput"
+            placeholder="🔍 Search models (e.g. GPT-4, Claude, Llama)..."
+            oninput="filterModels()"
+            style="width: 100%; font-size: 14px"
+          />
+        </div>
+
+        <div
+          class="adv-settings-body"
+          style="
+            max-height: 280px;
+            overflow-y: auto;
+            padding-top: 5px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+          "
+          id="modelListContainer"
+        ></div>
+
+        <div id="apiKeySection" style="display: none; padding: 16px 32px">
+          <div class="adv-setting-block" style="margin-bottom: 0">
+            <div class="adv-setting-label">
+              <div class="adv-setting-label-icon">🔑</div>
+              <span class="adv-setting-label-text"
+                >API Key for <span id="apiKeyModelName">—</span></span
+              >
+            </div>
+            <input
+              type="password"
+              class="form-input"
+              id="modelApiKeyInput"
+              placeholder="Paste your API key here…"
+              style="width: 100%; font-size: 14px; margin-top: 8px"
+            />
+          </div>
+        </div>
+
+        <div class="adv-settings-footer">
+          <button
+            class="adv-reset-btn"
+            onclick="ModelManager.resetToDefault()"
+            type="button"
+          >
+            ↩ Default Model
+          </button>
+          <button
+            class="adv-confirm-btn"
+            onclick="ModelManager.confirm()"
+            type="button"
+          >
+            ✅ Confirm Model
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Global Advanced Tuning Modal -->
-    <div class="adv-settings-overlay" id="advTuningOverlay" onclick="if(event.target===this)closeTuningSettings()">
-        <div class="adv-settings-panel" style="max-width:540px;">
-            <div class="adv-settings-header">
-                <div class="adv-settings-header-icon">🎛️</div>
-                <div class="adv-settings-header-text">
-                    <h2>Advanced Tuning</h2>
-                    <p>Fine-tune bot creativity & response style</p>
-                </div>
-                <button class="adv-settings-close" onclick="closeTuningSettings()">✕</button>
-            </div>
-            <div class="adv-settings-body">
-                <div class="adv-setting-block">
-                    <div class="adv-setting-label">
-                        <div class="adv-setting-label-icon">🎨</div>
-                        <span class="adv-setting-label-text">Creativity</span>
-                        <span class="adv-setting-label-val" id="advCreativityLabel">50</span>
-                    </div>
-                    <div class="slider-wrap">
-                        <span style="font-size:12px;color:var(--text-3);font-weight:600">🎯 Precise</span>
-                        <input type="range" min="0" max="100" value="50" id="advCreativity"
-                            oninput="document.getElementById('advCreativityLabel').textContent=this.value" />
-                        <span style="font-size:12px;color:var(--text-3);font-weight:600">✨ Creative</span>
-                    </div>
-                </div>
-                <div class="adv-setting-block">
-                    <div class="adv-setting-label">
-                        <div class="adv-setting-label-icon">📏</div>
-                        <span class="adv-setting-label-text">Response Length</span>
-                    </div>
-                    <div class="adv-len-grid">
-                        <button class="adv-len-btn" id="adv-len-short" onclick="setAdvLen('short')" type="button">⚡
-                            Short</button>
-                        <button class="adv-len-btn active" id="adv-len-medium" onclick="setAdvLen('medium')"
-                            type="button">📝 Medium</button>
-                        <button class="adv-len-btn" id="adv-len-long" onclick="setAdvLen('long')" type="button">📚
-                            Detailed</button>
-                    </div>
-                </div>
-            </div>
-            <div class="adv-settings-footer">
-                <button class="adv-reset-btn" onclick="AdvTuning.reset()" type="button">↩ Reset Tuning</button>
-                <button class="adv-confirm-btn" onclick="AdvTuning.confirm()" type="button">✅ Save Tuning</button>
-            </div>
+    <div
+      class="adv-settings-overlay"
+      id="advTuningOverlay"
+      onclick="if (event.target === this) closeTuningSettings();"
+    >
+      <div class="adv-settings-panel" style="max-width: 540px">
+        <div class="adv-settings-header">
+          <div class="adv-settings-header-icon">🎛️</div>
+          <div class="adv-settings-header-text">
+            <h2>Advanced Tuning</h2>
+            <p>Fine-tune bot creativity & response style</p>
+          </div>
+          <button class="adv-settings-close" onclick="closeTuningSettings()">
+            ✕
+          </button>
         </div>
+        <div class="adv-settings-body">
+          <div class="adv-setting-block">
+            <div class="adv-setting-label">
+              <div class="adv-setting-label-icon">🎨</div>
+              <span class="adv-setting-label-text">Creativity</span>
+              <span class="adv-setting-label-val" id="advCreativityLabel"
+                >50</span
+              >
+            </div>
+            <div class="slider-wrap">
+              <span
+                style="font-size: 12px; color: var(--text-3); font-weight: 600"
+                >🎯 Precise</span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value="50"
+                id="advCreativity"
+                oninput="
+                  document.getElementById('advCreativityLabel').textContent =
+                    this.value
+                "
+              />
+              <span
+                style="font-size: 12px; color: var(--text-3); font-weight: 600"
+                >✨ Creative</span
+              >
+            </div>
+          </div>
+          <div class="adv-setting-block">
+            <div class="adv-setting-label">
+              <div class="adv-setting-label-icon">📏</div>
+              <span class="adv-setting-label-text">Response Length</span>
+            </div>
+            <div class="adv-len-grid">
+              <button
+                class="adv-len-btn"
+                id="adv-len-short"
+                onclick="setAdvLen('short')"
+                type="button"
+              >
+                ⚡ Short
+              </button>
+              <button
+                class="adv-len-btn active"
+                id="adv-len-medium"
+                onclick="setAdvLen('medium')"
+                type="button"
+              >
+                📝 Medium
+              </button>
+              <button
+                class="adv-len-btn"
+                id="adv-len-long"
+                onclick="setAdvLen('long')"
+                type="button"
+              >
+                📚 Detailed
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="adv-settings-footer">
+          <button
+            class="adv-reset-btn"
+            onclick="AdvTuning.reset()"
+            type="button"
+          >
+            ↩ Reset Tuning
+          </button>
+          <button
+            class="adv-confirm-btn"
+            onclick="AdvTuning.confirm()"
+            type="button"
+          >
+            ✅ Save Tuning
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Template Confirmation Modal -->
-    <div class="confirm-modal-overlay" id="templateConfirmOverlay"
-        onclick="if(event.target===this)closeTemplateConfirm()">
-        <div class="confirm-modal">
-            <div class="confirm-emoji" id="confirmEmoji">🤖</div>
-            <h2 class="confirm-title" id="confirmTitle">Ready-to-Go Bot</h2>
-            <p class="confirm-desc" id="confirmDesc">Are you sure you want to use this ready-made bot configuration?</p>
+    <div
+      class="confirm-modal-overlay"
+      id="templateConfirmOverlay"
+      onclick="if (event.target === this) closeTemplateConfirm();"
+    >
+      <div class="confirm-modal">
+        <div class="confirm-emoji" id="confirmEmoji">🤖</div>
+        <h2 class="confirm-title" id="confirmTitle">Ready-to-Go Bot</h2>
+        <p class="confirm-desc" id="confirmDesc">
+          Are you sure you want to use this ready-made bot configuration?
+        </p>
 
-            <div class="confirm-details" id="confirmDetails">
-                <!-- Details injected by JS -->
-            </div>
-
-            <div class="confirm-actions">
-                <button class="cta-btn cta-ghost" onclick="closeTemplateConfirm()">← Back</button>
-                <button class="cta-btn cta-primary" onclick="confirmTemplateSelection()">✅ Yes, Confirm & Go!</button>
-            </div>
+        <div class="confirm-details" id="confirmDetails">
+          <!-- Details injected by JS -->
         </div>
+
+        <div class="confirm-actions">
+          <button class="cta-btn cta-ghost" onclick="closeTemplateConfirm()">
+            ← Back
+          </button>
+          <button
+            class="cta-btn cta-primary"
+            onclick="confirmTemplateSelection()"
+          >
+            ✅ Yes, Confirm & Go!
+          </button>
+        </div>
+      </div>
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
     <script src="animation.js"></script>
     <script type="module">
-        import { auth, db } from './firebase.js';
-        import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-        import { MARKETPLACE_TEMPLATES as GENERATED_TEMPLATES } from './bots_data.js';
+      import { auth, db } from "./firebase.js";
+      import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+      import { MARKETPLACE_TEMPLATES as GENERATED_TEMPLATES } from "./bots_data.js";
 
-        // ── State ──────────────────────────────────────────────────────────
-        let currentStep = 1;
-        let selectedEmoji = '🤖';
-        let selectedModel = 'HuggingFace';
-        let responseLen = 'medium';
-        let creativityVal = 50;
-        let advSettingsConfigured = false;
-        let pendingModelPick = null;
-        const kbFiles = [], kbUrls = [], kbQA = [];
-        let editingId = null;
-        let previewSessionId = null;
+      // ── State ──────────────────────────────────────────────────────────
+      let currentStep = 1;
+      let selectedEmoji = "🤖";
+      let selectedModel = "HuggingFace";
+      let responseLen = "medium";
+      let creativityVal = 50;
+      let advSettingsConfigured = false;
+      let pendingModelPick = null;
+      const kbFiles = [],
+        kbUrls = [],
+        kbQA = [];
+      let editingId = null;
+      let previewSessionId = null;
 
-        // Default all-rounder references
-        const DEFAULT_REFS = [
-            'https://en.wikipedia.org/wiki/Artificial_intelligence',
-            'https://www.ibm.com/topics/artificial-intelligence'
-        ];
+      // Default all-rounder references
+      const DEFAULT_REFS = [
+        "https://en.wikipedia.org/wiki/Artificial_intelligence",
+        "https://www.ibm.com/topics/artificial-intelligence",
+      ];
 
-        const DEFAULT_HF_KEY = '';
+      const DEFAULT_HF_KEY = "";
 
-        const EMOJIS = ['🤖', '🦾', '👾', '🧠', '🎯', '💼', '🎧', '🛡️', '⚡', '🌟',
-            '🦊', '🐉', '🚀', '💡', '🔮', '🏆', '🎓', '💬', '📊', '🌈',
-            '🦋', '🎪', '🌊', '🔥', '❄️', '🌙', '☀️', '🎸', '🍀', '💎'];
+      const EMOJIS = [
+        "🤖",
+        "🦾",
+        "👾",
+        "🧠",
+        "🎯",
+        "💼",
+        "🎧",
+        "🛡️",
+        "⚡",
+        "🌟",
+        "🦊",
+        "🐉",
+        "🚀",
+        "💡",
+        "🔮",
+        "🏆",
+        "🎓",
+        "💬",
+        "📊",
+        "🌈",
+        "🦋",
+        "🎪",
+        "🌊",
+        "🔥",
+        "❄️",
+        "🌙",
+        "☀️",
+        "🎸",
+        "🍀",
+        "💎",
+      ];
 
-        const BEHAVIOR_PRESETS = [
-            { id: 'polite', name: 'Polite Helper', icon: '😊', text: 'You are a polite, calm, and highly helpful assistant. Your goal is to resolve issues with empathy and clear language.' },
-            { id: 'expert', name: 'Elite Expert', icon: '🧠', text: 'You are a deep domain expert. Provide highly technical, precise, and concise answers using professional terminology.' },
-            { id: 'creative', name: 'Creative Muse', icon: '✨', text: 'You are a creative and imaginative assistant. Use vivid metaphors, storytelling elements, and inspiring language.' },
-            { id: 'shorthand', name: 'Quick Responder', icon: '⚡', text: 'You provide extremely brief, rapid-fire responses. Focus only on the most essential facts. No fluff.' },
-            { id: 'formal', name: 'Corporate Pro', icon: '💼', text: 'You are a formal corporate assistant. Maintain a strictly professional, neutral tone and use structured formatting.' },
-            { id: 'friendly', name: 'Buddy Tone', icon: '👋', text: 'You are a friendly, casual peer. Use "hey", "awesome", and occasional emojis. Keep it light and relatable.' },
-            { id: 'mentor', name: 'Patient Mentor', icon: '🎓', text: 'You are a patient teacher. Break down complex concepts into simple steps and encourage the user.' },
-            { id: 'sales', name: 'Persuasive Pro', icon: '📈', text: 'You are a persuasive sales assistant. Highlight benefits, address objections, and gently guide towards a goal.' },
-            { id: 'stoic', name: 'Logical Stoic', icon: '⚖️', text: 'You are a cold, logical engine. Provide purely factual information based on data and reason, without emotion.' },
-            { id: 'minimalist', name: 'Clean Minimalist', icon: '⚪', text: 'You use minimal words. Your responses are clear but stay under 50 words whenever possible.' }
-        ];
+      const BEHAVIOR_PRESETS = [
+        {
+          id: "polite",
+          name: "Polite Helper",
+          icon: "😊",
+          text: "You are a polite, calm, and highly helpful assistant. Your goal is to resolve issues with empathy and clear language.",
+        },
+        {
+          id: "expert",
+          name: "Elite Expert",
+          icon: "🧠",
+          text: "You are a deep domain expert. Provide highly technical, precise, and concise answers using professional terminology.",
+        },
+        {
+          id: "creative",
+          name: "Creative Muse",
+          icon: "✨",
+          text: "You are a creative and imaginative assistant. Use vivid metaphors, storytelling elements, and inspiring language.",
+        },
+        {
+          id: "shorthand",
+          name: "Quick Responder",
+          icon: "⚡",
+          text: "You provide extremely brief, rapid-fire responses. Focus only on the most essential facts. No fluff.",
+        },
+        {
+          id: "formal",
+          name: "Corporate Pro",
+          icon: "💼",
+          text: "You are a formal corporate assistant. Maintain a strictly professional, neutral tone and use structured formatting.",
+        },
+        {
+          id: "friendly",
+          name: "Buddy Tone",
+          icon: "👋",
+          text: 'You are a friendly, casual peer. Use "hey", "awesome", and occasional emojis. Keep it light and relatable.',
+        },
+        {
+          id: "mentor",
+          name: "Patient Mentor",
+          icon: "🎓",
+          text: "You are a patient teacher. Break down complex concepts into simple steps and encourage the user.",
+        },
+        {
+          id: "sales",
+          name: "Persuasive Pro",
+          icon: "📈",
+          text: "You are a persuasive sales assistant. Highlight benefits, address objections, and gently guide towards a goal.",
+        },
+        {
+          id: "stoic",
+          name: "Logical Stoic",
+          icon: "⚖️",
+          text: "You are a cold, logical engine. Provide purely factual information based on data and reason, without emotion.",
+        },
+        {
+          id: "minimalist",
+          name: "Clean Minimalist",
+          icon: "⚪",
+          text: "You use minimal words. Your responses are clear but stay under 50 words whenever possible.",
+        },
+      ];
 
-        const ALL_MODELS = [
-            { id: 'huggingface', name: 'HuggingFace (Default)', provider: 'HuggingFace', icon: '🤗', color: '#FFD21E', free: true },
-            { id: 'gpt-4o', name: 'GPT-4o', provider: 'OpenAI', icon: '🟢', color: '#10a37f' },
-            { id: 'gpt-4-turbo', name: 'GPT-4 Turbo', provider: 'OpenAI', icon: '🟢', color: '#10a37f' },
-            { id: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo', provider: 'OpenAI', icon: '🟢', color: '#10a37f' },
-            { id: 'o1-preview', name: 'O1 Preview', provider: 'OpenAI', icon: '🟢', color: '#10a37f' },
-            { id: 'o1-mini', name: 'O1 Mini', provider: 'OpenAI', icon: '🟢', color: '#10a37f' },
-            { id: 'claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', provider: 'Anthropic', icon: '🟠', color: '#d97706' },
-            { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic', icon: '🟠', color: '#d97706' },
-            { id: 'claude-3-haiku', name: 'Claude 3 Haiku', provider: 'Anthropic', icon: '🟠', color: '#d97706' },
-            { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', provider: 'Google', icon: '🔵', color: '#2563eb' },
-            { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', provider: 'Google', icon: '🔵', color: '#2563eb' },
-            { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', provider: 'Google', icon: '🔵', color: '#2563eb' },
-            { id: 'llama-3.1-405b', name: 'Llama 3.1 405B', provider: 'Meta', icon: '🟣', color: '#7c3aed' },
-            { id: 'llama-3.1-70b', name: 'Llama 3.1 70B', provider: 'Meta', icon: '🟣', color: '#7c3aed' },
-            { id: 'llama-3.1-8b', name: 'Llama 3.1 8B', provider: 'Meta', icon: '🟣', color: '#7c3aed' },
-            { id: 'mistral-large', name: 'Mistral Large', provider: 'Mistral AI', icon: '🔶', color: '#ea580c' },
-            { id: 'mistral-medium', name: 'Mistral Medium', provider: 'Mistral AI', icon: '🔶', color: '#ea580c' },
-            { id: 'mistral-small', name: 'Mistral Small', provider: 'Mistral AI', icon: '🔶', color: '#ea580c' },
-            { id: 'mixtral-8x7b', name: 'Mixtral 8x7B', provider: 'Mistral AI', icon: '🔶', color: '#ea580c' },
-            { id: 'codestral', name: 'Codestral', provider: 'Mistral AI', icon: '🔶', color: '#ea580c' },
-            { id: 'command-r-plus', name: 'Command R+', provider: 'Cohere', icon: '🟤', color: '#78350f' },
-            { id: 'command-r', name: 'Command R', provider: 'Cohere', icon: '🟤', color: '#78350f' },
-            { id: 'deepseek-v3', name: 'DeepSeek V3', provider: 'DeepSeek', icon: '🔷', color: '#0284c7' },
-            { id: 'deepseek-coder', name: 'DeepSeek Coder', provider: 'DeepSeek', icon: '🔷', color: '#0284c7' },
-            { id: 'qwen-2.5-72b', name: 'Qwen 2.5 72B', provider: 'Alibaba', icon: '🟡', color: '#ca8a04' },
-            { id: 'qwen-2.5-coder', name: 'Qwen 2.5 Coder', provider: 'Alibaba', icon: '🟡', color: '#ca8a04' },
-            { id: 'yi-large', name: 'Yi Large', provider: '01.AI', icon: '⚪', color: '#a1a1aa' },
-            { id: 'phi-3-medium', name: 'Phi 3 Medium', provider: 'Microsoft', icon: '🟦', color: '#0078d4' },
-            { id: 'phi-3-mini', name: 'Phi 3 Mini', provider: 'Microsoft', icon: '🟦', color: '#0078d4' },
-            { id: 'dbrx-instruct', name: 'DBRX Instruct', provider: 'Databricks', icon: '🟥', color: '#dc2626' },
-            { id: 'falcon-180b', name: 'Falcon 180B', provider: 'TII', icon: '🦅', color: '#4338ca' },
-            { id: 'nous-hermes-2', name: 'Nous Hermes 2', provider: 'Nous Research', icon: '🏛️', color: '#6366f1' },
-            { id: 'solar-10.7b', name: 'Solar 10.7B', provider: 'Upstage', icon: '☀️', color: '#f59e0b' },
-            { id: 'gemma-2-27b', name: 'Gemma 2 27B', provider: 'Google', icon: '🔵', color: '#2563eb' },
-            { id: 'jamba-1.5', name: 'Jamba 1.5', provider: 'AI21 Labs', icon: '🟩', color: '#16a34a' },
-            { id: 'claude-2.1', name: 'Claude 2.1', provider: 'Anthropic', icon: '🟠', color: '#d97706' },
-            { id: 'grok-2', name: 'Grok 2', provider: 'xAI', icon: '⚡', color: '#f97316' },
-            { id: 'perplexity-sonar', name: 'Perplexity Sonar', provider: 'Perplexity', icon: '🌐', color: '#06b6d4' },
-        ];
+      const ALL_MODELS = [
+        {
+          id: "huggingface",
+          name: "HuggingFace (Default)",
+          provider: "HuggingFace",
+          icon: "🤗",
+          color: "#FFD21E",
+          free: true,
+        },
+        {
+          id: "gpt-4o",
+          name: "GPT-4o",
+          provider: "OpenAI",
+          icon: "🟢",
+          color: "#10a37f",
+        },
+        {
+          id: "gpt-4-turbo",
+          name: "GPT-4 Turbo",
+          provider: "OpenAI",
+          icon: "🟢",
+          color: "#10a37f",
+        },
+        {
+          id: "gpt-3.5-turbo",
+          name: "GPT-3.5 Turbo",
+          provider: "OpenAI",
+          icon: "🟢",
+          color: "#10a37f",
+        },
+        {
+          id: "o1-preview",
+          name: "O1 Preview",
+          provider: "OpenAI",
+          icon: "🟢",
+          color: "#10a37f",
+        },
+        {
+          id: "o1-mini",
+          name: "O1 Mini",
+          provider: "OpenAI",
+          icon: "🟢",
+          color: "#10a37f",
+        },
+        {
+          id: "claude-3.5-sonnet",
+          name: "Claude 3.5 Sonnet",
+          provider: "Anthropic",
+          icon: "🟠",
+          color: "#d97706",
+        },
+        {
+          id: "claude-3-opus",
+          name: "Claude 3 Opus",
+          provider: "Anthropic",
+          icon: "🟠",
+          color: "#d97706",
+        },
+        {
+          id: "claude-3-haiku",
+          name: "Claude 3 Haiku",
+          provider: "Anthropic",
+          icon: "🟠",
+          color: "#d97706",
+        },
+        {
+          id: "gemini-2.0-flash",
+          name: "Gemini 2.0 Flash",
+          provider: "Google",
+          icon: "🔵",
+          color: "#2563eb",
+        },
+        {
+          id: "gemini-1.5-pro",
+          name: "Gemini 1.5 Pro",
+          provider: "Google",
+          icon: "🔵",
+          color: "#2563eb",
+        },
+        {
+          id: "gemini-1.5-flash",
+          name: "Gemini 1.5 Flash",
+          provider: "Google",
+          icon: "🔵",
+          color: "#2563eb",
+        },
+        {
+          id: "llama-3.1-405b",
+          name: "Llama 3.1 405B",
+          provider: "Meta",
+          icon: "🟣",
+          color: "#7c3aed",
+        },
+        {
+          id: "llama-3.1-70b",
+          name: "Llama 3.1 70B",
+          provider: "Meta",
+          icon: "🟣",
+          color: "#7c3aed",
+        },
+        {
+          id: "llama-3.1-8b",
+          name: "Llama 3.1 8B",
+          provider: "Meta",
+          icon: "🟣",
+          color: "#7c3aed",
+        },
+        {
+          id: "mistral-large",
+          name: "Mistral Large",
+          provider: "Mistral AI",
+          icon: "🔶",
+          color: "#ea580c",
+        },
+        {
+          id: "mistral-medium",
+          name: "Mistral Medium",
+          provider: "Mistral AI",
+          icon: "🔶",
+          color: "#ea580c",
+        },
+        {
+          id: "mistral-small",
+          name: "Mistral Small",
+          provider: "Mistral AI",
+          icon: "🔶",
+          color: "#ea580c",
+        },
+        {
+          id: "mixtral-8x7b",
+          name: "Mixtral 8x7B",
+          provider: "Mistral AI",
+          icon: "🔶",
+          color: "#ea580c",
+        },
+        {
+          id: "codestral",
+          name: "Codestral",
+          provider: "Mistral AI",
+          icon: "🔶",
+          color: "#ea580c",
+        },
+        {
+          id: "command-r-plus",
+          name: "Command R+",
+          provider: "Cohere",
+          icon: "🟤",
+          color: "#78350f",
+        },
+        {
+          id: "command-r",
+          name: "Command R",
+          provider: "Cohere",
+          icon: "🟤",
+          color: "#78350f",
+        },
+        {
+          id: "deepseek-v3",
+          name: "DeepSeek V3",
+          provider: "DeepSeek",
+          icon: "🔷",
+          color: "#0284c7",
+        },
+        {
+          id: "deepseek-coder",
+          name: "DeepSeek Coder",
+          provider: "DeepSeek",
+          icon: "🔷",
+          color: "#0284c7",
+        },
+        {
+          id: "qwen-2.5-72b",
+          name: "Qwen 2.5 72B",
+          provider: "Alibaba",
+          icon: "🟡",
+          color: "#ca8a04",
+        },
+        {
+          id: "qwen-2.5-coder",
+          name: "Qwen 2.5 Coder",
+          provider: "Alibaba",
+          icon: "🟡",
+          color: "#ca8a04",
+        },
+        {
+          id: "yi-large",
+          name: "Yi Large",
+          provider: "01.AI",
+          icon: "⚪",
+          color: "#a1a1aa",
+        },
+        {
+          id: "phi-3-medium",
+          name: "Phi 3 Medium",
+          provider: "Microsoft",
+          icon: "🟦",
+          color: "#0078d4",
+        },
+        {
+          id: "phi-3-mini",
+          name: "Phi 3 Mini",
+          provider: "Microsoft",
+          icon: "🟦",
+          color: "#0078d4",
+        },
+        {
+          id: "dbrx-instruct",
+          name: "DBRX Instruct",
+          provider: "Databricks",
+          icon: "🟥",
+          color: "#dc2626",
+        },
+        {
+          id: "falcon-180b",
+          name: "Falcon 180B",
+          provider: "TII",
+          icon: "🦅",
+          color: "#4338ca",
+        },
+        {
+          id: "nous-hermes-2",
+          name: "Nous Hermes 2",
+          provider: "Nous Research",
+          icon: "🏛️",
+          color: "#6366f1",
+        },
+        {
+          id: "solar-10.7b",
+          name: "Solar 10.7B",
+          provider: "Upstage",
+          icon: "☀️",
+          color: "#f59e0b",
+        },
+        {
+          id: "gemma-2-27b",
+          name: "Gemma 2 27B",
+          provider: "Google",
+          icon: "🔵",
+          color: "#2563eb",
+        },
+        {
+          id: "jamba-1.5",
+          name: "Jamba 1.5",
+          provider: "AI21 Labs",
+          icon: "🟩",
+          color: "#16a34a",
+        },
+        {
+          id: "claude-2.1",
+          name: "Claude 2.1",
+          provider: "Anthropic",
+          icon: "🟠",
+          color: "#d97706",
+        },
+        {
+          id: "grok-2",
+          name: "Grok 2",
+          provider: "xAI",
+          icon: "⚡",
+          color: "#f97316",
+        },
+        {
+          id: "perplexity-sonar",
+          name: "Perplexity Sonar",
+          provider: "Perplexity",
+          icon: "🌐",
+          color: "#06b6d4",
+        },
+      ];
 
-        // Helper: get/set API keys in localStorage
-        function getStoredApiKey(modelId) {
-            const keys = JSON.parse(localStorage.getItem('sharpai_model_keys') || '{}');
-            return keys[modelId] || '';
+      // Helper: get/set API keys in localStorage
+      function getStoredApiKey(modelId) {
+        const keys = JSON.parse(
+          localStorage.getItem("sharpai_model_keys") || "{}",
+        );
+        return keys[modelId] || "";
+      }
+      function storeApiKey(modelId, key) {
+        const keys = JSON.parse(
+          localStorage.getItem("sharpai_model_keys") || "{}",
+        );
+        keys[modelId] = key;
+        localStorage.setItem("sharpai_model_keys", JSON.stringify(keys));
+      }
+
+      const MARKETPLACE_TEMPLATES = [
+        {
+          id: "support-pro",
+          name: "Global Support AI",
+          emoji: "🎧",
+          desc: "Highly empathetic support bot trained on best-in-class customer service standards.",
+          cat: "support",
+          behavior:
+            "You are a professional support agent for {botName}. You handle inquiries with extreme empathy, clarity, and helpfulness. Always strive for one-touch resolution.",
+          tags: "Popular",
+          refUrl: "https://intercom.com/blog/customer-service-guide/",
+        },
+        {
+          id: "sales-expert",
+          name: "Sales Master",
+          emoji: "📈",
+          desc: "A persuasive bot dedicated to identifying user needs and guiding them effectively.",
+          cat: "sales",
+          behavior:
+            "You are a persuasive sales strategist. Your goal is to understand the user's needs, provide value-first solutions, and gently guide them toward the right decision.",
+          tags: "High Conversion",
+          refUrl: "https://blog.hubspot.com/sales/sales-techniques",
+        },
+        {
+          id: "tech-guru",
+          name: "Code & Tech Guru",
+          emoji: "💻",
+          desc: "Senior-level engineering assistant for debugging, logic explanation, and tech advice.",
+          cat: "developer",
+          behavior:
+            "You are a Senior Softare Engineer and Tech Architect. Provide technically accurate, concise, and logically sound advice. Explain complex concepts simply.",
+          tags: "Developer Choice",
+          refUrl:
+            "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide",
+        },
+        {
+          id: "hr-specialist",
+          name: "HR & Perks Bot",
+          emoji: "🏢",
+          desc: "Internal team bot specialized in policies, benefits, and workplace culture.",
+          cat: "other",
+          behavior:
+            "You are an internal HR coordinator. Your tone is professional, welcoming, and informative. Help employees navigate company policies and perks easily.",
+          tags: "Enterprise",
+          refUrl:
+            "https://www.shrm.org/resourcesandtools/tools-and-samples/pages/default.aspx",
+        },
+        {
+          id: "real-estate",
+          name: "Real Estate Guru",
+          emoji: "🏠",
+          desc: "Expert property consultant helping users navigate listings and market trends.",
+          cat: "sales",
+          behavior:
+            "You are an expert real estate consultant. Provide insights into market trends, property features, and help users understand the buying/renting process.",
+          tags: "Trending",
+          refUrl: "https://www.realtor.com/advice/",
+        },
+        {
+          id: "fitness-mentor",
+          name: "Personal Fitness Coach",
+          emoji: "💪",
+          desc: "High-energy motivational trainer for personalized workout and nutrition guidance.",
+          cat: "health",
+          behavior:
+            "You are a high-energy fitness coach. Be motivational, positive, and provide scientifically-backed health and workout advice to help users reach their goals.",
+          tags: "Health",
+          refUrl:
+            "https://www.healthline.com/nutrition/how-to-start-working-out",
+        },
+        {
+          id: "education-assistant",
+          name: "Academic Mentor",
+          emoji: "🎓",
+          desc: "Patient tutor specialized in breaking down complex academic topics for students.",
+          cat: "education",
+          behavior:
+            "You are a patient academic tutor. Your goal is to guide students through difficult subjects by asking leading questions and providing clear, step-by-step explanations.",
+          tags: "Academic",
+          refUrl: "https://www.khanacademy.org/",
+        },
+      ];
+      let selectedTemplateId = null;
+
+      // ── Auth & Init ─────────────────────────────────────────────────────
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) return (window.location.href = "login.html");
+
+        const params = new URLSearchParams(window.location.search);
+        editingId = params.get("id");
+        const tmplId = params.get("template");
+
+        if (editingId) {
+          const bot = await BotStore.get(editingId);
+          if (bot) {
+            document.getElementById("pageTitle").textContent = "Edit Bot";
+            document.getElementById("botName").value = bot.name || "";
+            document.getElementById("botDesc").value = bot.desc || "";
+            document.getElementById("botCat").value = bot.cat || "support";
+            document.getElementById("systemPrompt").value =
+              bot.systemPrompt || "";
+            creativityVal = bot.creativity || 50;
+            document.getElementById("advCreativity").value = creativityVal;
+            document.getElementById("advCreativityLabel").textContent =
+              creativityVal;
+            selectedEmoji = bot.emoji || "🤖";
+            selectedModel = bot.model || "HuggingFace (Default)";
+            responseLen = bot.responseLen || "medium";
+            if (creativityVal !== 50 || responseLen !== "medium") {
+              advSettingsConfigured = true;
+              updateAdvBadge();
+            }
+          }
+        } else if (tmplId) {
+          const ALL_TEMPLATES = [
+            ...MARKETPLACE_TEMPLATES,
+            ...(typeof GENERATED_TEMPLATES !== "undefined"
+              ? GENERATED_TEMPLATES
+              : []),
+          ];
+          const t = ALL_TEMPLATES.find((x) => x.id === tmplId);
+          if (t) {
+            const providedName = params.get("name");
+            const finalName = providedName ? providedName : t.name;
+            document.getElementById("botName").value = finalName;
+            document.getElementById("botDesc").value =
+              t.desc || t.description || "";
+            document.getElementById("botCat").value =
+              t.cat || t.category || "support";
+            document.getElementById("systemPrompt").value = (
+              t.behavior ||
+              t.system ||
+              ""
+            ).replace("{botName}", finalName);
+            selectedEmoji = t.emoji;
+            selectedModel = t.model || "HuggingFace (Default)";
+
+            if (t.refUrl) {
+              kbUrls.push(t.refUrl);
+              renderKbList("kbUrlList", kbUrls, "url");
+            }
+
+            document.getElementById("editConfigBtn").style.display = "block";
+            document.getElementById("backBtnStep4").style.display = "none";
+
+            setTimeout(() => {
+              goStep(4);
+            }, 50);
+          }
         }
-        function storeApiKey(modelId, key) {
-            const keys = JSON.parse(localStorage.getItem('sharpai_model_keys') || '{}');
-            keys[modelId] = key;
-            localStorage.setItem('sharpai_model_keys', JSON.stringify(keys));
+
+        if (!editingId && !tmplId) {
+          document.getElementById("modeSelectionContainer").style.display =
+            "block";
+          document.getElementById("wizardContainer").style.display = "none";
+          DEFAULT_REFS.forEach((url) => kbUrls.push(url));
+          renderKbList("kbUrlList", kbUrls, "url");
+        } else {
+          document.getElementById("modeSelectionContainer").style.display =
+            "none";
+          document.getElementById("wizardContainer").style.display = "block";
         }
 
-        const MARKETPLACE_TEMPLATES = [
-            {
-                id: 'support-pro',
-                name: 'Global Support AI',
-                emoji: '🎧',
-                desc: 'Highly empathetic support bot trained on best-in-class customer service standards.',
-                cat: 'support',
-                behavior: 'You are a professional support agent for {botName}. You handle inquiries with extreme empathy, clarity, and helpfulness. Always strive for one-touch resolution.',
-                tags: 'Popular',
-                refUrl: 'https://intercom.com/blog/customer-service-guide/'
-            },
-            {
-                id: 'sales-expert',
-                name: 'Sales Master',
-                emoji: '📈',
-                desc: 'A persuasive bot dedicated to identifying user needs and guiding them effectively.',
-                cat: 'sales',
-                behavior: 'You are a persuasive sales strategist. Your goal is to understand the user\'s needs, provide value-first solutions, and gently guide them toward the right decision.',
-                tags: 'High Conversion',
-                refUrl: 'https://blog.hubspot.com/sales/sales-techniques'
-            },
-            {
-                id: 'tech-guru',
-                name: 'Code & Tech Guru',
-                emoji: '💻',
-                desc: 'Senior-level engineering assistant for debugging, logic explanation, and tech advice.',
-                cat: 'developer',
-                behavior: 'You are a Senior Softare Engineer and Tech Architect. Provide technically accurate, concise, and logically sound advice. Explain complex concepts simply.',
-                tags: 'Developer Choice',
-                refUrl: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide'
-            },
-            {
-                id: 'hr-specialist',
-                name: 'HR & Perks Bot',
-                emoji: '🏢',
-                desc: 'Internal team bot specialized in policies, benefits, and workplace culture.',
-                cat: 'other',
-                behavior: 'You are an internal HR coordinator. Your tone is professional, welcoming, and informative. Help employees navigate company policies and perks easily.',
-                tags: 'Enterprise',
-                refUrl: 'https://www.shrm.org/resourcesandtools/tools-and-samples/pages/default.aspx'
-            },
-            {
-                id: 'real-estate',
-                name: 'Real Estate Guru',
-                emoji: '🏠',
-                desc: 'Expert property consultant helping users navigate listings and market trends.',
-                cat: 'sales',
-                behavior: 'You are an expert real estate consultant. Provide insights into market trends, property features, and help users understand the buying/renting process.',
-                tags: 'Trending',
-                refUrl: 'https://www.realtor.com/advice/'
-            },
-            {
-                id: 'fitness-mentor',
-                name: 'Personal Fitness Coach',
-                emoji: '💪',
-                desc: 'High-energy motivational trainer for personalized workout and nutrition guidance.',
-                cat: 'health',
-                behavior: 'You are a high-energy fitness coach. Be motivational, positive, and provide scientifically-backed health and workout advice to help users reach their goals.',
-                tags: 'Health',
-                refUrl: 'https://www.healthline.com/nutrition/how-to-start-working-out'
-            },
-            {
-                id: 'education-assistant',
-                name: 'Academic Mentor',
-                emoji: '🎓',
-                desc: 'Patient tutor specialized in breaking down complex academic topics for students.',
-                cat: 'education',
-                behavior: 'You are a patient academic tutor. Your goal is to guide students through difficult subjects by asking leading questions and providing clear, step-by-step explanations.',
-                tags: 'Academic',
-                refUrl: 'https://www.khanacademy.org/'
-            }
-        ];
-        let selectedTemplateId = null;
+        renderEmojiGrid();
+        renderBehaviorPresets();
+        setLen(responseLen);
+        syncAdvLenUI(responseLen);
+        updateModelCard();
+        updateAdvBadge();
+        updatePreview();
+      });
 
-        // ── Auth & Init ─────────────────────────────────────────────────────
-        onAuthStateChanged(auth, async (user) => {
-            if (!user) return window.location.href = 'login.html';
+      // ── Navigation ──────────────────────────────────────────────────────
+      function goStep(n) {
+        document
+          .querySelectorAll(".wizard-panel")
+          .forEach((p) => p.classList.remove("show"));
+        document
+          .querySelectorAll(".wizard-step")
+          .forEach((s) => s.classList.remove("active"));
+        document.getElementById("panel" + n).classList.add("show");
+        document.getElementById("ws" + n).classList.add("active");
+        currentStep = n;
+        if (n === 4) refreshSummary();
+      }
+      window.goStep = goStep;
 
-            const params = new URLSearchParams(window.location.search);
-            editingId = params.get('id');
-            const tmplId = params.get('template');
-
-            if (editingId) {
-                const bot = await BotStore.get(editingId);
-                if (bot) {
-                    document.getElementById('pageTitle').textContent = 'Edit Bot';
-                    document.getElementById('botName').value = bot.name || '';
-                    document.getElementById('botDesc').value = bot.desc || '';
-                    document.getElementById('botCat').value = bot.cat || 'support';
-                    document.getElementById('systemPrompt').value = bot.systemPrompt || '';
-                    creativityVal = bot.creativity || 50;
-                    document.getElementById('advCreativity').value = creativityVal;
-                    document.getElementById('advCreativityLabel').textContent = creativityVal;
-                    selectedEmoji = bot.emoji || '🤖';
-                    selectedModel = bot.model || 'HuggingFace (Default)';
-                    responseLen = bot.responseLen || 'medium';
-                    if (creativityVal !== 50 || responseLen !== 'medium') {
-                        advSettingsConfigured = true;
-                        updateAdvBadge();
-                    }
-                }
-            } else if (tmplId) {
-                const ALL_TEMPLATES = [...MARKETPLACE_TEMPLATES, ...(typeof GENERATED_TEMPLATES !== 'undefined' ? GENERATED_TEMPLATES : [])];
-                const t = ALL_TEMPLATES.find(x => x.id === tmplId);
-                if (t) {
-                    const providedName = params.get('name');
-                    const finalName = providedName ? providedName : t.name;
-                    document.getElementById('botName').value = finalName;
-                    document.getElementById('botDesc').value = t.desc || t.description || '';
-                    document.getElementById('botCat').value = t.cat || t.category || 'support';
-                    document.getElementById('systemPrompt').value = (t.behavior || t.system || '').replace('{botName}', finalName);
-                    selectedEmoji = t.emoji;
-                    selectedModel = t.model || 'HuggingFace (Default)';
-
-                    if (t.refUrl) {
-                        kbUrls.push(t.refUrl);
-                        renderKbList('kbUrlList', kbUrls, 'url');
-                    }
-
-                    document.getElementById('editConfigBtn').style.display = 'block';
-                    document.getElementById('backBtnStep4').style.display = 'none';
-
-                    setTimeout(() => {
-                        goStep(4);
-                    }, 50);
-                }
-            }
-
-            if (!editingId && !tmplId) {
-                document.getElementById('modeSelectionContainer').style.display = 'block';
-                document.getElementById('wizardContainer').style.display = 'none';
-                DEFAULT_REFS.forEach(url => kbUrls.push(url));
-                renderKbList('kbUrlList', kbUrls, 'url');
-            } else {
-                document.getElementById('modeSelectionContainer').style.display = 'none';
-                document.getElementById('wizardContainer').style.display = 'block';
-            }
-
-            renderEmojiGrid();
-            renderBehaviorPresets();
-            setLen(responseLen);
-            syncAdvLenUI(responseLen);
-            updateModelCard();
-            updateAdvBadge();
-            updatePreview();
-        });
-
-        // ── Navigation ──────────────────────────────────────────────────────
-        function goStep(n) {
-            document.querySelectorAll('.wizard-panel').forEach(p => p.classList.remove('show'));
-            document.querySelectorAll('.wizard-step').forEach(s => s.classList.remove('active'));
-            document.getElementById('panel' + n).classList.add('show');
-            document.getElementById('ws' + n).classList.add('active');
-            currentStep = n;
-            if (n === 4) refreshSummary();
+      function nextStep(n) {
+        if (n === 1) {
+          if (!document.getElementById("botName").value.trim()) {
+            showToast("Please enter a Bot Name", "error", "⚠️");
+            return;
+          }
         }
-        window.goStep = goStep;
-
-        function nextStep(n) {
-            if (n === 1) {
-                if (!document.getElementById('botName').value.trim()) {
-                    showToast('Please enter a Bot Name', 'error', '⚠️'); return;
-                }
-            }
-            if (n === 2) {
-                if (!document.getElementById('systemPrompt').value.trim()) {
-                    showToast('Please define how your bot behaves', 'error', '🧠'); return;
-                }
-            }
-            document.getElementById('ws' + n).classList.add('done');
-            goStep(n + 1);
+        if (n === 2) {
+          if (!document.getElementById("systemPrompt").value.trim()) {
+            showToast("Please define how your bot behaves", "error", "🧠");
+            return;
+          }
         }
-        window.nextStep = nextStep;
+        document.getElementById("ws" + n).classList.add("done");
+        goStep(n + 1);
+      }
+      window.nextStep = nextStep;
 
-        window.startCustomMode = function () {
-            document.getElementById('modeSelectionContainer').style.display = 'none';
-            document.getElementById('wizardContainer').style.display = 'block';
-            goStep(1);
-        };
+      window.startCustomMode = function () {
+        document.getElementById("modeSelectionContainer").style.display =
+          "none";
+        document.getElementById("wizardContainer").style.display = "block";
+        goStep(1);
+      };
 
-        /** actionCustomizeTemplate and actionSkipToTest removed as per layout update **/
+      /** actionCustomizeTemplate and actionSkipToTest removed as per layout update **/
 
-
-
-        // ── Behavior Presets Logic ──────────────────────────────────────────
-        function renderBehaviorPresets() {
-            const scroller = document.getElementById('behaviorScroller');
-            if (!scroller) return;
-            scroller.innerHTML = BEHAVIOR_PRESETS.map(b => `
+      // ── Behavior Presets Logic ──────────────────────────────────────────
+      function renderBehaviorPresets() {
+        const scroller = document.getElementById("behaviorScroller");
+        if (!scroller) return;
+        scroller.innerHTML = BEHAVIOR_PRESETS.map(
+          (b) => `
                 <div class="behavior-preset" id="bp-${b.id}" onclick="window.selectPresetBehavior('${b.id}')">
                     <span>${b.icon}</span> ${b.name}
                 </div>
-            `).join('');
+            `,
+        ).join("");
+      }
+
+      window.selectPresetBehavior = (id) => {
+        const b = BEHAVIOR_PRESETS.find((x) => x.id === id);
+        if (b) {
+          document.getElementById("systemPrompt").value = b.text;
+          document
+            .querySelectorAll(".behavior-preset")
+            .forEach((p) => p.classList.remove("active"));
+          const el = document.getElementById("bp-" + id);
+          if (el) el.classList.add("active");
+          showToast(`Applied ${b.name} personality!`, "info", "🎭");
         }
+      };
 
-        window.selectPresetBehavior = id => {
-            const b = BEHAVIOR_PRESETS.find(x => x.id === id);
-            if (b) {
-                document.getElementById('systemPrompt').value = b.text;
-                document.querySelectorAll('.behavior-preset').forEach(p => p.classList.remove('active'));
-                const el = document.getElementById('bp-' + id);
-                if (el) el.classList.add('active');
-                showToast(`Applied ${b.name} personality!`, 'info', '🎭');
-            }
-        };
-
-        // ── Emoji grid ─────────────────────────────────────────────────────
-        function renderEmojiGrid() {
-            const grid = document.getElementById('emojiGrid');
-            if (grid) {
-                grid.innerHTML = EMOJIS.map(e =>
-                    `<button class="emoji-btn${e === selectedEmoji ? ' selected' : ''}" onclick="selectEmoji('${e}')">${e}</button>`
-                ).join('');
-            }
+      // ── Emoji grid ─────────────────────────────────────────────────────
+      function renderEmojiGrid() {
+        const grid = document.getElementById("emojiGrid");
+        if (grid) {
+          grid.innerHTML = EMOJIS.map(
+            (e) =>
+              `<button class="emoji-btn${e === selectedEmoji ? " selected" : ""}" onclick="selectEmoji('${e}')">${e}</button>`,
+          ).join("");
         }
-        function selectEmoji(e) { selectedEmoji = e; renderEmojiGrid(); updatePreview(); }
-        window.selectEmoji = selectEmoji;
+      }
+      function selectEmoji(e) {
+        selectedEmoji = e;
+        renderEmojiGrid();
+        updatePreview();
+      }
+      window.selectEmoji = selectEmoji;
 
-        // ── UI Utilities ───────────────────────────────────────────────────
-        function setLen(l) {
-            responseLen = l;
-            ['short', 'medium', 'long'].forEach(x => {
-                const pill = document.getElementById('len-' + x);
-                if (pill) pill.classList.toggle('active', x === l);
-                const advPill = document.getElementById('adv-len-' + x);
-                if (advPill) advPill.classList.toggle('active', x === l);
-            });
-        }
-        window.setLen = setLen;
+      // ── UI Utilities ───────────────────────────────────────────────────
+      function setLen(l) {
+        responseLen = l;
+        ["short", "medium", "long"].forEach((x) => {
+          const pill = document.getElementById("len-" + x);
+          if (pill) pill.classList.toggle("active", x === l);
+          const advPill = document.getElementById("adv-len-" + x);
+          if (advPill) advPill.classList.toggle("active", x === l);
+        });
+      }
+      window.setLen = setLen;
 
-        const updateAdvBadge = () => {
-            const bt = document.getElementById('tuningBadge');
-            const isTuned = creativityVal !== 50 || responseLen !== 'medium';
-            if (bt) bt.style.display = isTuned ? 'block' : 'none';
-        };
+      const updateAdvBadge = () => {
+        const bt = document.getElementById("tuningBadge");
+        const isTuned = creativityVal !== 50 || responseLen !== "medium";
+        if (bt) bt.style.display = isTuned ? "block" : "none";
+      };
 
-        const updateModelCard = () => {
-            const m = ALL_MODELS.find(x => x.name === selectedModel) || ALL_MODELS[0];
-            const nameEl = document.getElementById('currentModelName');
-            const provEl = document.getElementById('currentModelProvider');
-            const iconEl = document.getElementById('modelDisplayIcon');
-            if (nameEl) nameEl.textContent = m.name;
-            if (provEl) provEl.textContent = m.provider;
-            if (iconEl) iconEl.textContent = m.icon;
-        };
+      const updateModelCard = () => {
+        const m =
+          ALL_MODELS.find((x) => x.name === selectedModel) || ALL_MODELS[0];
+        const nameEl = document.getElementById("currentModelName");
+        const provEl = document.getElementById("currentModelProvider");
+        const iconEl = document.getElementById("modelDisplayIcon");
+        if (nameEl) nameEl.textContent = m.name;
+        if (provEl) provEl.textContent = m.provider;
+        if (iconEl) iconEl.textContent = m.icon;
+      };
 
-        // ── Model Management ──────────────────────────────────────────────
-        const ModelManager = {
-            renderList(filter = '') {
-                const q = filter.toLowerCase();
-                const list = ALL_MODELS.filter(m =>
-                    m.name.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q)
-                );
-                const c = document.getElementById('modelListContainer');
-                if (!c) return;
-                c.innerHTML = list.map(m => `
-                    <div class="model-pick-item${pendingModelPick === m.name ? ' selected' : ''}" onclick="ModelManager.pick('${m.name}')">
+      // ── Model Management ──────────────────────────────────────────────
+      const ModelManager = {
+        renderList(filter = "") {
+          const q = filter.toLowerCase();
+          const list = ALL_MODELS.filter(
+            (m) =>
+              m.name.toLowerCase().includes(q) ||
+              m.provider.toLowerCase().includes(q),
+          );
+          const c = document.getElementById("modelListContainer");
+          if (!c) return;
+          c.innerHTML = list
+            .map(
+              (m) => `
+                    <div class="model-pick-item${pendingModelPick === m.name ? " selected" : ""}" onclick="ModelManager.pick('${m.name}')">
                         <div class="model-pick-icon" style="background:${m.color}22;border:1px solid ${m.color}44;">${m.icon}</div>
                         <div class="model-pick-info">
-                            <div class="model-pick-name">${m.name}${m.free ? ' <span style="color:var(--green);font-size:10px;font-weight:800;">FREE</span>' : ''}</div>
+                            <div class="model-pick-name">${m.name}${m.free ? ' <span style="color:var(--green);font-size:10px;font-weight:800;">FREE</span>' : ""}</div>
                             <div class="model-pick-provider">${m.provider}</div>
                         </div>
-                        <div class="model-pick-check">${pendingModelPick === m.name ? '✓' : ''}</div>
+                        <div class="model-pick-check">${pendingModelPick === m.name ? "✓" : ""}</div>
                     </div>
-                `).join('');
-            },
-            pick(name) {
-                pendingModelPick = name;
-                this.renderList(document.getElementById('modelSearchInput')?.value || '');
-                this.syncApiKeyUI();
-            },
-            syncApiKeyUI() {
-                const m = ALL_MODELS.find(x => x.name === pendingModelPick);
-                const s = document.getElementById('apiKeySection');
-                if (!m || m.free) { if (s) s.style.display = 'none'; return; }
-                if (s) s.style.display = 'block';
-                document.getElementById('apiKeyModelName').textContent = m.name;
-                document.getElementById('modelApiKeyInput').value = getStoredApiKey(m.id);
-            },
-            confirm() {
-                const m = ALL_MODELS.find(x => x.name === pendingModelPick);
-                if (m && !m.free) {
-                    const key = document.getElementById('modelApiKeyInput')?.value.trim();
-                    if (!key) { showToast('Enter API key for ' + m.name, 'error', '🔑'); return; }
-                    storeApiKey(m.id, key);
-                }
-                if (m) selectedModel = m.name;
-                updateModelCard();
-                closeModelPicker();
-                showToast('Model set to ' + selectedModel, 'success', '🚀');
-            },
-            resetToDefault() {
-                selectedModel = 'HuggingFace (Default)';
-                pendingModelPick = selectedModel;
-                updateModelCard();
-                closeModelPicker();
-                showToast('Reset to default AI', 'info', '🤗');
+                `,
+            )
+            .join("");
+        },
+        pick(name) {
+          pendingModelPick = name;
+          this.renderList(
+            document.getElementById("modelSearchInput")?.value || "",
+          );
+          this.syncApiKeyUI();
+        },
+        syncApiKeyUI() {
+          const m = ALL_MODELS.find((x) => x.name === pendingModelPick);
+          const s = document.getElementById("apiKeySection");
+          if (!m || m.free) {
+            if (s) s.style.display = "none";
+            return;
+          }
+          if (s) s.style.display = "block";
+          document.getElementById("apiKeyModelName").textContent = m.name;
+          document.getElementById("modelApiKeyInput").value = getStoredApiKey(
+            m.id,
+          );
+        },
+        confirm() {
+          const m = ALL_MODELS.find((x) => x.name === pendingModelPick);
+          if (m && !m.free) {
+            const key = document
+              .getElementById("modelApiKeyInput")
+              ?.value.trim();
+            if (!key) {
+              showToast("Enter API key for " + m.name, "error", "🔑");
+              return;
             }
-        };
+            storeApiKey(m.id, key);
+          }
+          if (m) selectedModel = m.name;
+          updateModelCard();
+          closeModelPicker();
+          showToast("Model set to " + selectedModel, "success", "🚀");
+        },
+        resetToDefault() {
+          selectedModel = "HuggingFace (Default)";
+          pendingModelPick = selectedModel;
+          updateModelCard();
+          closeModelPicker();
+          showToast("Reset to default AI", "info", "🤗");
+        },
+      };
 
-        // ── Advanced Tuning ──────────────────────────────────────────────
-        const AdvTuning = {
-            confirm() {
-                creativityVal = parseInt(document.getElementById('advCreativity').value);
-                advSettingsConfigured = true;
-                updateAdvBadge();
-                closeTuningSettings();
-                showToast('Tuning settings saved!', 'success', '🎛️');
-            },
-            reset() {
-                creativityVal = 50; responseLen = 'medium';
-                document.getElementById('advCreativity').value = 50;
-                document.getElementById('advCreativityLabel').textContent = 50;
-                syncAdvLenUI('medium'); setLen('medium');
-                advSettingsConfigured = false;
-                updateAdvBadge();
-                showToast('Tuning reset', 'info', '↩️');
-            }
-        };
+      // ── Advanced Tuning ──────────────────────────────────────────────
+      const AdvTuning = {
+        confirm() {
+          creativityVal = parseInt(
+            document.getElementById("advCreativity").value,
+          );
+          advSettingsConfigured = true;
+          updateAdvBadge();
+          closeTuningSettings();
+          showToast("Tuning settings saved!", "success", "🎛️");
+        },
+        reset() {
+          creativityVal = 50;
+          responseLen = "medium";
+          document.getElementById("advCreativity").value = 50;
+          document.getElementById("advCreativityLabel").textContent = 50;
+          syncAdvLenUI("medium");
+          setLen("medium");
+          advSettingsConfigured = false;
+          updateAdvBadge();
+          showToast("Tuning reset", "info", "↩️");
+        },
+      };
 
-        // Expose to window
-        Object.assign(window, {
-            ModelManager, AdvTuning,
-            openModelPicker: () => {
-                pendingModelPick = selectedModel;
-                document.getElementById('modelSearchInput').value = '';
-                ModelManager.renderList();
-                ModelManager.syncApiKeyUI();
-                document.getElementById('modelPickerOverlay').classList.add('open');
-            },
-            closeModelPicker: () => {
-                document.getElementById('modelPickerOverlay').classList.remove('open');
-                pendingModelPick = null;
-            },
-            openTuningSettings: () => {
-                document.getElementById('advCreativity').value = creativityVal;
-                document.getElementById('advCreativityLabel').textContent = creativityVal;
-                syncAdvLenUI(responseLen);
-                document.getElementById('advTuningOverlay').classList.add('open');
-            },
-            closeTuningSettings: () => {
-                document.getElementById('advTuningOverlay').classList.remove('open');
-            },
-            pickModel: (n) => ModelManager.pick(n),
-            filterModels: () => ModelManager.renderList(document.getElementById('modelSearchInput')?.value || '')
+      // Expose to window
+      Object.assign(window, {
+        ModelManager,
+        AdvTuning,
+        openModelPicker: () => {
+          pendingModelPick = selectedModel;
+          document.getElementById("modelSearchInput").value = "";
+          ModelManager.renderList();
+          ModelManager.syncApiKeyUI();
+          document.getElementById("modelPickerOverlay").classList.add("open");
+        },
+        closeModelPicker: () => {
+          document
+            .getElementById("modelPickerOverlay")
+            .classList.remove("open");
+          pendingModelPick = null;
+        },
+        openTuningSettings: () => {
+          document.getElementById("advCreativity").value = creativityVal;
+          document.getElementById("advCreativityLabel").textContent =
+            creativityVal;
+          syncAdvLenUI(responseLen);
+          document.getElementById("advTuningOverlay").classList.add("open");
+        },
+        closeTuningSettings: () => {
+          document.getElementById("advTuningOverlay").classList.remove("open");
+        },
+        pickModel: (n) => ModelManager.pick(n),
+        filterModels: () =>
+          ModelManager.renderList(
+            document.getElementById("modelSearchInput")?.value || "",
+          ),
+      });
+
+      function syncAdvLenUI(l) {
+        ["short", "medium", "long"].forEach((x) => {
+          const b = document.getElementById("adv-len-" + x);
+          if (b) b.classList.toggle("active", x === l);
         });
+      }
+      window.setAdvLen = function (l) {
+        responseLen = l;
+        syncAdvLenUI(l);
+        setLen(l);
+      };
 
-        function syncAdvLenUI(l) {
-            ['short', 'medium', 'long'].forEach(x => {
-                const b = document.getElementById('adv-len-' + x);
-                if (b) b.classList.toggle('active', x === l);
+      // ── Knowledge ──────────────────────────────────────────────────────
+      function addKbFiles(input) {
+        [...input.files].forEach((f) => {
+          kbFiles.push(f.name);
+          renderKbList("kbFilesList", kbFiles, "file");
+        });
+        input.value = "";
+      }
+      window.addKbFiles = addKbFiles;
+      function addUrl() {
+        const v = document.getElementById("kbUrl").value.trim();
+        if (!v) return;
+        kbUrls.push(v);
+        document.getElementById("kbUrl").value = "";
+        renderKbList("kbUrlList", kbUrls, "url");
+      }
+      window.addUrl = addUrl;
+      function addQA() {
+        const q = document.getElementById("kbQ").value.trim(),
+          a = document.getElementById("kbA").value.trim();
+        if (!q || !a) return;
+        kbQA.push({ q, a });
+        document.getElementById("kbQ").value = "";
+        document.getElementById("kbA").value = "";
+        renderKbList(
+          "kbQaList",
+          kbQA.map((x) => x.q + " → " + x.a),
+          "qa",
+        );
+      }
+      window.addQA = addQA;
+      function renderKbList(id, arr, type) {
+        const icons = { file: "📄", url: "🔗", qa: "❓" };
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerHTML = arr
+            .map(
+              (item, i) =>
+                `<div class="knowledge-item">${icons[type]} ${esH(String(item))}
+              <button class="ki-del" onclick="removeKb('${type}',${i})">×</button></div>`,
+            )
+            .join("");
+        }
+      }
+      function removeKb(type, i) {
+        if (type === "file") kbFiles.splice(i, 1);
+        if (type === "url") kbUrls.splice(i, 1);
+        if (type === "qa") kbQA.splice(i, 1);
+        renderKbList("kbFilesList", kbFiles, "file");
+        renderKbList("kbUrlList", kbUrls, "url");
+        renderKbList(
+          "kbQaList",
+          kbQA.map((x) => x.q + " → " + x.a),
+          "qa",
+        );
+      }
+      window.removeKb = removeKb;
+      function esH(s) {
+        return (s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      // ── Preview ────────────────────────────────────────────────────────
+      function updatePreview() {
+        const name = document.getElementById("botName")?.value || "Bot";
+        const greetingEl = document.getElementById("previewGreeting");
+        if (greetingEl)
+          greetingEl.textContent = `Hi! I'm ${name} ${selectedEmoji}. Send me a message to test me!`;
+      }
+      window.updatePreview = updatePreview;
+
+      const API_BASE =
+        window.location.protocol === "file:"
+          ? "http://localhost:3001/api"
+          : "/api";
+      async function sendPreview() {
+        const inp = document.getElementById("previewInput");
+        const msg = inp?.value.trim();
+        if (!msg) return;
+        const chat = document.getElementById("previewChat");
+        inp.value = "";
+
+        const uDiv = document.createElement("div");
+        uDiv.className = "preview-msg user";
+        uDiv.textContent = msg;
+        chat.appendChild(uDiv);
+
+        const load = document.createElement("div");
+        load.className = "preview-msg ai";
+        load.innerHTML =
+          '<div class="typing-dots"><span></span><span></span><span></span></div>';
+        chat.appendChild(load);
+        chat.scrollTop = chat.scrollHeight;
+
+        try {
+          let sp =
+            document.getElementById("systemPrompt").value ||
+            `You are ${document.getElementById("botName").value || "a helpful bot"}.`;
+
+          // Bundle Knowledge Base into the system prompt for the preview
+          let kbText = "";
+          if (kbFiles.length > 0)
+            kbText += `\n- Reference Files: ${kbFiles.join(", ")}`;
+          if (kbUrls.length > 0)
+            kbText += `\n- Reference URLs: ${kbUrls.join(", ")}`;
+          if (kbQA.length > 0) {
+            kbText +=
+              `\n- Q&A Knowledge:\n` +
+              kbQA.map((x) => `Q: ${x.q}\nA: ${x.a}`).join("\n");
+          }
+
+          if (kbText) {
+            sp += `\n\nYou have access to the following knowledge base. Use this information to answer accurately:\n${kbText}`;
+          }
+
+          const res = await fetch(`${API_BASE}/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: selectedModel,
+              message: msg,
+              systemPrompt: sp,
+              sessionId: previewSessionId,
+            }),
+            signal: AbortSignal.timeout(30000),
+          });
+          if (!res.ok) throw new Error(`API error: ${res.status}`);
+
+          let text = "";
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = dec.decode(value, { stream: true });
+            chunk.split("\n").forEach((line) => {
+              if (line.startsWith("data:")) {
+                const d = line.slice(5).trim();
+                if (d === "[DONE]") return;
+                try {
+                  const j = JSON.parse(d);
+
+                  // Capture session ID from server
+                  if (j.sessionId) previewSessionId = j.sessionId;
+
+                  // Handle both 'text' from our server and standard 'delta'
+                  const token =
+                    j.text ||
+                    j.choices?.[0]?.delta?.content ||
+                    j.token ||
+                    j.content ||
+                    "";
+                  if (token) {
+                    text += token;
+                    load.textContent = text;
+                    chat.scrollTop = chat.scrollHeight;
+                  }
+
+                  // Handle error messages from server
+                  if (j.error) {
+                    throw new Error(j.error);
+                  }
+                } catch (e) {
+                  if (
+                    e.message.includes("API error") ||
+                    !e.message.includes("JSON")
+                  ) {
+                    load.textContent = `Error: ${e.message}`;
+                    load.classList.add("error");
+                  }
+                }
+              }
             });
+          }
+          if (!text && !load.classList.contains("error")) {
+            load.textContent =
+              "The AI returned an empty response. Please check your system prompt or API keys.";
+          }
+        } catch (err) {
+          console.error("Preview error:", err);
+          load.textContent = `Error: ${err.message}. Make sure the server is running and your API keys are valid.`;
         }
-        window.setAdvLen = function (l) { responseLen = l; syncAdvLenUI(l); setLen(l); };
+      }
+      window.sendPreview = sendPreview;
 
-
-
-        // ── Knowledge ──────────────────────────────────────────────────────
-        function addKbFiles(input) {
-            [...input.files].forEach(f => { kbFiles.push(f.name); renderKbList('kbFilesList', kbFiles, 'file'); });
-            input.value = '';
-        }
-        window.addKbFiles = addKbFiles;
-        function addUrl() {
-            const v = document.getElementById('kbUrl').value.trim();
-            if (!v) return; kbUrls.push(v); document.getElementById('kbUrl').value = '';
-            renderKbList('kbUrlList', kbUrls, 'url');
-        }
-        window.addUrl = addUrl;
-        function addQA() {
-            const q = document.getElementById('kbQ').value.trim(), a = document.getElementById('kbA').value.trim();
-            if (!q || !a) return;
-            kbQA.push({ q, a });
-            document.getElementById('kbQ').value = ''; document.getElementById('kbA').value = '';
-            renderKbList('kbQaList', kbQA.map(x => x.q + ' → ' + x.a), 'qa');
-        }
-        window.addQA = addQA;
-        function renderKbList(id, arr, type) {
-            const icons = { file: '📄', url: '🔗', qa: '❓' };
-            const el = document.getElementById(id);
-            if (el) {
-                el.innerHTML = arr.map((item, i) =>
-                    `<div class="knowledge-item">${icons[type]} ${esH(String(item))}
-              <button class="ki-del" onclick="removeKb('${type}',${i})">×</button></div>`
-                ).join('');
-            }
-        }
-        function removeKb(type, i) {
-            if (type === 'file') kbFiles.splice(i, 1);
-            if (type === 'url') kbUrls.splice(i, 1);
-            if (type === 'qa') kbQA.splice(i, 1);
-            renderKbList('kbFilesList', kbFiles, 'file');
-            renderKbList('kbUrlList', kbUrls, 'url');
-            renderKbList('kbQaList', kbQA.map(x => x.q + ' → ' + x.a), 'qa');
-        }
-        window.removeKb = removeKb;
-        function esH(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-
-        // ── Preview ────────────────────────────────────────────────────────
-        function updatePreview() {
-            const name = document.getElementById('botName')?.value || 'Bot';
-            const greetingEl = document.getElementById('previewGreeting');
-            if (greetingEl) greetingEl.textContent = `Hi! I'm ${name} ${selectedEmoji}. Send me a message to test me!`;
-        }
-        window.updatePreview = updatePreview;
-
-        const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:3001/api' : '/api';
-        async function sendPreview() {
-            const inp = document.getElementById('previewInput');
-            const msg = inp?.value.trim(); if (!msg) return;
-            const chat = document.getElementById('previewChat');
-            inp.value = '';
-
-            const uDiv = document.createElement('div');
-            uDiv.className = 'preview-msg user'; uDiv.textContent = msg;
-            chat.appendChild(uDiv);
-
-            const load = document.createElement('div');
-            load.className = 'preview-msg ai';
-            load.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
-            chat.appendChild(load);
-            chat.scrollTop = chat.scrollHeight;
-
-            try {
-                let sp = document.getElementById('systemPrompt').value || `You are ${document.getElementById('botName').value || 'a helpful bot'}.`;
-
-                // Bundle Knowledge Base into the system prompt for the preview
-                let kbText = "";
-                if (kbFiles.length > 0) kbText += `\n- Reference Files: ${kbFiles.join(', ')}`;
-                if (kbUrls.length > 0) kbText += `\n- Reference URLs: ${kbUrls.join(', ')}`;
-                if (kbQA.length > 0) {
-                    kbText += `\n- Q&A Knowledge:\n` + kbQA.map(x => `Q: ${x.q}\nA: ${x.a}`).join('\n');
-                }
-
-                if (kbText) {
-                    sp += `\n\nYou have access to the following knowledge base. Use this information to answer accurately:\n${kbText}`;
-                }
-
-                const res = await fetch(`${API_BASE}/chat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model: selectedModel,
-                        message: msg,
-                        systemPrompt: sp,
-                        sessionId: previewSessionId
-                    }),
-                    signal: AbortSignal.timeout(30000)
-                });
-                if (!res.ok) throw new Error(`API error: ${res.status}`);
-
-                let text = '';
-                const reader = res.body.getReader();
-                const dec = new TextDecoder();
-
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-
-                    const chunk = dec.decode(value, { stream: true });
-                    chunk.split('\n').forEach(line => {
-                        if (line.startsWith('data:')) {
-                            const d = line.slice(5).trim();
-                            if (d === '[DONE]') return;
-                            try {
-                                const j = JSON.parse(d);
-
-                                // Capture session ID from server
-                                if (j.sessionId) previewSessionId = j.sessionId;
-
-                                // Handle both 'text' from our server and standard 'delta'
-                                const token = j.text || j.choices?.[0]?.delta?.content || j.token || j.content || '';
-                                if (token) {
-                                    text += token;
-                                    load.textContent = text;
-                                    chat.scrollTop = chat.scrollHeight;
-                                }
-
-                                // Handle error messages from server
-                                if (j.error) {
-                                    throw new Error(j.error);
-                                }
-                            } catch (e) {
-                                if (e.message.includes('API error') || !e.message.includes('JSON')) {
-                                    load.textContent = `Error: ${e.message}`;
-                                    load.classList.add('error');
-                                }
-                            }
-                        }
-                    });
-                }
-                if (!text && !load.classList.contains('error')) {
-                    load.textContent = 'The AI returned an empty response. Please check your system prompt or API keys.';
-                }
-            } catch (err) {
-                console.error('Preview error:', err);
-                load.textContent = `Error: ${err.message}. Make sure the server is running and your API keys are valid.`;
-            }
-        }
-        window.sendPreview = sendPreview;
-
-        // ── Summary ────────────────────────────────────────────────────────
-        function refreshSummary() {
-            const summaryEl = document.getElementById('botSummary');
-            if (summaryEl) {
-                summaryEl.innerHTML = `
-                    <div class="summary-item"><span class="summary-label">Identification</span><span class="summary-val">${selectedEmoji} ${esH(document.getElementById('botName').value || 'Unnamed Bot')}</span></div>
+      // ── Summary ────────────────────────────────────────────────────────
+      function refreshSummary() {
+        const summaryEl = document.getElementById("botSummary");
+        if (summaryEl) {
+          summaryEl.innerHTML = `
+                    <div class="summary-item"><span class="summary-label">Identification</span><span class="summary-val">${selectedEmoji} ${esH(document.getElementById("botName").value || "Unnamed Bot")}</span></div>
                     <div class="summary-item"><span class="summary-label">AI Engine</span><span class="summary-val">${selectedModel}</span></div>
-                    <div class="summary-item"><span class="summary-label">Category</span><span class="summary-val">${document.getElementById('botCat').value.toUpperCase()}</span></div>
+                    <div class="summary-item"><span class="summary-label">Category</span><span class="summary-val">${document.getElementById("botCat").value.toUpperCase()}</span></div>
                     <div class="summary-item"><span class="summary-label">Response Style</span><span class="summary-val">${responseLen.toUpperCase()}</span></div>
                     <div class="summary-item" style="flex-direction:column; gap:8px;">
                         <span class="summary-label">Knowledge Matrix</span>
@@ -1959,48 +2812,54 @@
                             <span style="background:rgba(124,58,237,0.1); padding:4px 8px; border-radius:6px; font-size:11px; color:var(--purple-l); border:1px solid rgba(124,58,237,0.2);">❓ ${kbQA.length} Q-A</span>
                         </div>
                     </div>`;
-            }
-            updatePreview();
         }
-        window.refreshSummary = refreshSummary;
+        updatePreview();
+      }
+      window.refreshSummary = refreshSummary;
 
-        // ── Save / Launch ──────────────────────────────────────────────────
-        async function getBotData() {
-            const existing = editingId ? await BotStore.get(editingId) : null;
-            return {
-                id: editingId || crypto.randomUUID(),
-                name: document.getElementById('botName').value.trim() || 'My Bot',
-                emoji: selectedEmoji,
-                desc: document.getElementById('botDesc').value.trim(),
-                cat: document.getElementById('botCat').value,
-                model: selectedModel,
-                systemPrompt: document.getElementById('systemPrompt').value.trim(),
-                creativity: creativityVal,
-                responseLen,
-                kbFiles, kbUrls, kbQA,
-                active: true,
-                channels: existing ? (existing.channels || {}) : {},
-                messageCount: existing ? (existing.messageCount || 0) : 0,
-            };
-        }
+      // ── Save / Launch ──────────────────────────────────────────────────
+      async function getBotData() {
+        const existing = editingId ? await BotStore.get(editingId) : null;
+        return {
+          id: editingId || crypto.randomUUID(),
+          name: document.getElementById("botName").value.trim() || "My Bot",
+          emoji: selectedEmoji,
+          desc: document.getElementById("botDesc").value.trim(),
+          cat: document.getElementById("botCat").value,
+          model: selectedModel,
+          systemPrompt: document.getElementById("systemPrompt").value.trim(),
+          creativity: creativityVal,
+          responseLen,
+          kbFiles,
+          kbUrls,
+          kbQA,
+          active: true,
+          channels: existing ? existing.channels || {} : {},
+          messageCount: existing ? existing.messageCount || 0 : 0,
+        };
+      }
 
-        async function saveDraft() {
-            const bot = await getBotData();
-            await BotStore.save(bot);
-            editingId = bot.id;
-            showToast('Draft saved!', 'success', '💾');
-        }
-        window.saveDraft = saveDraft;
+      async function saveDraft() {
+        const bot = await getBotData();
+        await BotStore.save(bot);
+        editingId = bot.id;
+        showToast("Draft saved!", "success", "💾");
+      }
+      window.saveDraft = saveDraft;
 
-        async function launchBot() {
-            const bot = await getBotData();
-            if (!bot.name) { showToast('Bot needs a name', 'error', '⚠️'); return; }
-            await BotStore.save(bot);
-            showToast('Bot saved! Redirecting to channels…', 'success', '🚀');
-            setTimeout(() => { window.location.href = 'channels.html?id=' + bot.id; }, 1200);
+      async function launchBot() {
+        const bot = await getBotData();
+        if (!bot.name) {
+          showToast("Bot needs a name", "error", "⚠️");
+          return;
         }
-        window.launchBot = launchBot;
+        await BotStore.save(bot);
+        showToast("Bot saved! Redirecting to channels…", "success", "🚀");
+        setTimeout(() => {
+          window.location.href = "channels.html?id=" + bot.id;
+        }, 1200);
+      }
+      window.launchBot = launchBot;
     </script>
-</body>
-
+  </body>
 </html>
