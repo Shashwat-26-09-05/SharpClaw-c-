@@ -684,33 +684,7 @@
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
-    <!-- DEBUG OVERLAY START -->
-    <div id="debugOverlay"
-        style="position:fixed;bottom:0;left:0;right:0;height:120px;background:rgba(0,0,0,0.8);color:#0f0;font-family:monospace;font-size:11px;overflow:auto;padding:10px;z-index:9999;pointer-events:none;">
-    </div>
-    <script>
-        window.onerror = function (msg, url, line, col, err) {
-            const overlay = document.getElementById('debugOverlay');
-            if (overlay) {
-                overlay.innerHTML += `<div>[ERR] ${msg} at ${line}:${col}</div>`;
-                overlay.scrollTop = overlay.scrollHeight;
-            }
-            return false;
-        };
-        const _log = console.log;
-        const _error = console.error;
-        console.log = function (...args) {
-            const overlay = document.getElementById('debugOverlay');
-            if (overlay) { overlay.innerHTML += `<div>[LOG] ${args.join(' ')}</div>`; overlay.scrollTop = overlay.scrollHeight; }
-            _log.apply(console, args);
-        };
-        console.error = function (...args) {
-            const overlay = document.getElementById('debugOverlay');
-            if (overlay) { overlay.innerHTML += `<div style="color:red">[ERR] ${args.join(' ')}</div>`; overlay.scrollTop = overlay.scrollHeight; }
-            _error.apply(console, args);
-        };
-    </script>
-    <!-- DEBUG OVERLAY END -->
+
     <script type="module" src="platform.js"></script>
     <script src="animation.js"></script>
     <script type="module">

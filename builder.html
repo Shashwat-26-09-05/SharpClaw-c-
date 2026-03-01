@@ -1218,7 +1218,12 @@
                     </div>
                 </div>
                 <div class="wizard-nav" style="margin-top:40px">
-                    <button class="cta-btn cta-ghost" onclick="goStep(3)">← Back</button>
+                    <div style="display:flex;gap:12px">
+                        <button class="cta-btn cta-ghost" id="backBtnStep4" onclick="goStep(3)">← Back</button>
+                        <button class="cta-btn cta-ghost" id="editConfigBtn" onclick="goStep(1)"
+                            style="display:none; border-color: var(--purple-l); color: var(--purple-l);">✏️ Edit
+                            Configuration</button>
+                    </div>
                     <div style="display:flex;gap:12px">
                         <button class="cta-btn cta-ghost" onclick="saveDraft()">💾 Save Draft</button>
                         <button class="cta-btn cta-primary" onclick="launchBot()">🚀 Deploy & Manage Channels →</button>
@@ -1344,6 +1349,7 @@
     <script type="module">
         import { auth, db } from './firebase.js';
         import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+        import { MARKETPLACE_TEMPLATES as GENERATED_TEMPLATES } from './bots_data.js';
 
         // ── State ──────────────────────────────────────────────────────────
         let currentStep = 1;
@@ -1536,22 +1542,29 @@
                     }
                 }
             } else if (tmplId) {
-                if (typeof MARKETPLACE_TEMPLATES !== 'undefined') {
-                    const t = MARKETPLACE_TEMPLATES.find(x => x.id === tmplId);
-                    if (t) {
-                        const providedName = params.get('name');
-                        const finalName = providedName ? providedName : t.name;
-                        document.getElementById('botName').value = finalName;
-                        document.getElementById('botDesc').value = t.description;
-                        document.getElementById('botCat').value = t.category;
-                        document.getElementById('systemPrompt').value = t.system ? t.system.replace('{botName}', finalName) : '';
-                        selectedEmoji = t.emoji;
-                        selectedModel = t.model || 'HuggingFace (Default)';
+                const ALL_TEMPLATES = [...MARKETPLACE_TEMPLATES, ...(typeof GENERATED_TEMPLATES !== 'undefined' ? GENERATED_TEMPLATES : [])];
+                const t = ALL_TEMPLATES.find(x => x.id === tmplId);
+                if (t) {
+                    const providedName = params.get('name');
+                    const finalName = providedName ? providedName : t.name;
+                    document.getElementById('botName').value = finalName;
+                    document.getElementById('botDesc').value = t.desc || t.description || '';
+                    document.getElementById('botCat').value = t.cat || t.category || 'support';
+                    document.getElementById('systemPrompt').value = (t.behavior || t.system || '').replace('{botName}', finalName);
+                    selectedEmoji = t.emoji;
+                    selectedModel = t.model || 'HuggingFace (Default)';
 
-                        setTimeout(() => {
-                            goStep(1);
-                        }, 50);
+                    if (t.refUrl) {
+                        kbUrls.push(t.refUrl);
+                        renderKbList('kbUrlList', kbUrls, 'url');
                     }
+
+                    document.getElementById('editConfigBtn').style.display = 'block';
+                    document.getElementById('backBtnStep4').style.display = 'none';
+
+                    setTimeout(() => {
+                        goStep(4);
+                    }, 50);
                 }
             }
 
