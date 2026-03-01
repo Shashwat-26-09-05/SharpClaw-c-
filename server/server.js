@@ -6,9 +6,21 @@
 
 'use strict';
 
-require('dotenv').config();
-
+const fs = require('fs');
 const path = require('path');
+const dotenv = require('dotenv');
+
+const ENV_FILES = [
+    path.resolve(__dirname, '..', '.env'),
+    path.resolve(__dirname, '..', '.env.local'),
+];
+
+for (const file of ENV_FILES) {
+    if (fs.existsSync(file)) {
+        dotenv.config({ path: file, override: true });
+    }
+}
+
 const express = require('express');
 const cors = require('cors');
 const { v4: uuidv4 } = require('uuid');
@@ -55,7 +67,7 @@ try {
 // ── App Setup ─────────────────────────────────────────────────────────────────
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT) || 3001;
 
 // CORS — allow the frontend's file:// or http://localhost origins
 app.use(cors({
@@ -65,6 +77,18 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '4mb' }));
+
+// Canonicalize page URLs: /page.html -> /page and /index.html -> /
+app.use((req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    if (!req.path.endsWith('.html')) return next();
+
+    const targetPath = req.path === '/index.html'
+        ? '/'
+        : req.path.slice(0, -'.html'.length);
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    return res.redirect(301, targetPath + query);
+});
 
 // ── Serve Frontend Static Files ───────────────────────────────────────────────
 // Serves index.html, style.css, app.js from the parent aifredo-clone/ folder
@@ -89,14 +113,18 @@ function getSession(sessionId) {
     return sessions.get(sessionId);
 }
 
-// Cleanup sessions older than 2 hours
-setInterval(() => {
+// Cleanup sessions older than 2 hours.
+// `unref()` prevents this background timer from keeping test workers alive.
+const sessionCleanupTimer = setInterval(() => {
     const twoHours = 2 * 60 * 60 * 1000;
     const now = Date.now();
     for (const [id, session] of sessions) {
         if (now - session.createdAt > twoHours) sessions.delete(id);
     }
 }, 15 * 60 * 1000);
+if (typeof sessionCleanupTimer.unref === 'function') {
+    sessionCleanupTimer.unref();
+}
 
 // ── Model → Provider Routing ──────────────────────────────────────────────────
 
@@ -187,17 +215,29 @@ app.get('/api/health', (req, res) => {
 // ── Configuration Endpoints ───────────────────────────────────────────────────
 
 app.get('/api/config/firebase', (req, res) => {
-    // Return only the public web config
-    res.json({
+    // Return only env-backed public web config
+    const firebaseConfig = {
         apiKey: process.env.FIREBASE_API_KEY,
         authDomain: process.env.FIREBASE_AUTH_DOMAIN,
         projectId: process.env.FIREBASE_PROJECT_ID,
         storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
         messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
         appId: process.env.FIREBASE_APP_ID,
-        measurementId: process.env.FIREBASE_MEASUREMENT_ID,
-        databaseURL: process.env.FIREBASE_DATABASE_URL
-    });
+        measurementId: process.env.FIREBASE_MEASUREMENT_ID
+    };
+
+    const missing = Object.entries(firebaseConfig)
+        .filter(([, value]) => !value)
+        .map(([key]) => key);
+
+    if (missing.length) {
+        return res.status(503).json({
+            error: 'Firebase config is missing on server',
+            missing
+        });
+    }
+
+    res.json(firebaseConfig);
 });
 
 // ── Models Endpoint ───────────────────────────────────────────────────────────
@@ -238,7 +278,7 @@ app.post('/api/chat', chatLimiter, async (req, res) => {
     const route = resolveModel(modelName);
     if (!route) {
         return res.status(503).json({
-            error: 'No AI provider available. Please add an API key in server/.env and restart.',
+            error: 'No AI provider available. Please add an API key in root .env and restart.',
         });
     }
 
@@ -886,12 +926,22 @@ app.put('/api/auth/me', (req, res) => {
 
 app.use((req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
-    // Try to serve the exact file first (dashboard.html, builder.html, etc.)
-    const filePath = path.join(FRONTEND_DIR, req.path === '/' ? 'index.html' : req.path);
     const fs = require('fs');
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-        return res.sendFile(filePath);
+    // Try exact file path first.
+    const requestedPath = req.path === '/' ? 'index.html' : req.path.replace(/^\/+/, '');
+    const directFilePath = path.join(FRONTEND_DIR, requestedPath);
+    if (fs.existsSync(directFilePath) && fs.statSync(directFilePath).isFile()) {
+        return res.sendFile(directFilePath);
     }
+
+    // Extensionless route support: /sharp-token -> /sharp-token.html
+    if (!path.extname(requestedPath)) {
+        const htmlFilePath = path.join(FRONTEND_DIR, `${requestedPath}.html`);
+        if (fs.existsSync(htmlFilePath) && fs.statSync(htmlFilePath).isFile()) {
+            return res.sendFile(htmlFilePath);
+        }
+    }
+
     res.sendFile(path.join(FRONTEND_DIR, 'index.html'));
 });
 
@@ -903,27 +953,43 @@ app.use((req, res) => {
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 
-if (process.env.NODE_ENV !== 'test') {
-    app.listen(PORT, () => {
-        console.log('\n╔══════════════════════════════════════════╗');
-        console.log('║       Sharp AI Backend — Running         ║');
-        console.log('╠══════════════════════════════════════════╣');
-        console.log(`║  Server : http://localhost:${PORT}           ║`);
-        console.log(`║  Health : http://localhost:${PORT}/api/health ║`);
-        console.log('╠══════════════════════════════════════════╣');
-        console.log(`║  OpenAI   : ${openaiClient ? '✅ Ready   ' : '❌ No key  '}                  ║`);
-        console.log(`║  Anthropic: ${anthropicClient ? '✅ Ready   ' : '❌ No key  '}                  ║`);
-        console.log(`║  Google   : ${googleClient ? '✅ Ready   ' : '❌ No key  '}                  ║`);
-        console.log(`║  Groq     : ${groqClient ? '✅ Ready   ' : '❌ No key  '}                  ║`);
-        console.log('╚══════════════════════════════════════════╝\n');
+function logStartupInfo(activePort) {
+    console.log('\nSharp AI backend running');
+    console.log('Server: http://localhost:' + activePort);
+    console.log('Health: http://localhost:' + activePort + '/api/health');
+    console.log('OpenAI: ' + (openaiClient ? 'ready' : 'no key'));
+    console.log('Anthropic: ' + (anthropicClient ? 'ready' : 'no key'));
+    console.log('Google: ' + (googleClient ? 'ready' : 'no key'));
+    console.log('Groq: ' + (groqClient ? 'ready' : 'no key'));
 
-        const anyReady = openaiClient || anthropicClient || googleClient || groqClient;
-        if (!anyReady) {
-            console.warn('⚠️  No API keys configured!');
-            console.warn('   Copy .env.example → .env and add at least one API key.');
-            console.warn('   Groq (Llama 3) and Google Gemini are FREE to start.\n');
-        }
-    });
+    const anyReady = openaiClient || anthropicClient || googleClient || groqClient;
+    if (!anyReady) {
+        console.warn('No API keys configured.');
+        console.warn('Copy root .env.example to root .env and add at least one API key.');
+        console.warn('Groq (Llama 3) and Google Gemini are free to start.\n');
+    }
 }
 
+if (process.env.NODE_ENV !== 'test') {
+    const MAX_PORT_RETRIES = 20;
+
+    const startServer = (port, retriesLeft = MAX_PORT_RETRIES) => {
+        const server = app.listen(port, () => {
+            logStartupInfo(port);
+        });
+
+        server.on('error', (err) => {
+            if (err.code === 'EADDRINUSE' && retriesLeft > 0) {
+                const nextPort = port + 1;
+                console.warn('Port ' + port + ' is already in use. Retrying on port ' + nextPort + '...');
+                return startServer(nextPort, retriesLeft - 1);
+            }
+
+            console.error('Failed to start server:', err.message);
+            process.exit(1);
+        });
+    };
+
+    startServer(PORT);
+}
 module.exports = { app, resolveModel, MODEL_ROUTES };

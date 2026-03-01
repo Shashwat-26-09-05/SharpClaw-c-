@@ -1,75 +1,598 @@
+process.env.NODE_ENV = 'test';
+process.env.FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'test-firebase-api-key';
+process.env.FIREBASE_AUTH_DOMAIN = process.env.FIREBASE_AUTH_DOMAIN || 'test-project.firebaseapp.com';
+process.env.FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'test-project-id';
+process.env.FIREBASE_STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'test-project.appspot.com';
+process.env.FIREBASE_MESSAGING_SENDER_ID = process.env.FIREBASE_MESSAGING_SENDER_ID || '1234567890';
+process.env.FIREBASE_APP_ID = process.env.FIREBASE_APP_ID || '1:1234567890:web:abcdef123456';
+process.env.FIREBASE_MEASUREMENT_ID = process.env.FIREBASE_MEASUREMENT_ID || 'G-TEST123456';
+
+jest.mock('../whatsapp-handler', () => ({
+    initWhatsApp: jest.fn(),
+    getWAStatus: jest.fn(),
+    getQrDataURL: jest.fn(),
+    requestPairingCode: jest.fn(),
+    logoutWhatsApp: jest.fn(),
+    getWANumber: jest.fn(),
+}));
+
+jest.mock('../telegram-handler', () => ({
+    startTelegramBot: jest.fn(),
+    stopTelegramBot: jest.fn(),
+}));
+
 const request = require('supertest');
-const { app, resolveModel } = require('../server');
+const nacl = require('tweetnacl');
+const bs58 = require('bs58');
+const WhatsApp = require('../whatsapp-handler');
+const telegramHandler = require('../telegram-handler');
+const { app, resolveModel, MODEL_ROUTES } = require('../server');
 
-describe('Sharp AI API Unit Tests', () => {
+function uniqEmail(prefix = 'user') {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`;
+}
 
-    // 1. Health Check
-    test('GET /api/health should return status OK', async () => {
-        const res = await request(app).get('/api/health');
-        expect(res.statusCode).toBe(200);
-        expect(res.body.status).toBe('ok');
+describe('Sharp AI API', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        WhatsApp.getWAStatus.mockReturnValue({ status: 'disconnected', pairingCode: null, number: null });
+        WhatsApp.getQrDataURL.mockResolvedValue(null);
+        WhatsApp.requestPairingCode.mockResolvedValue({ code: '123456' });
+        WhatsApp.logoutWhatsApp.mockResolvedValue(true);
+        telegramHandler.startTelegramBot.mockResolvedValue({ success: true, username: 'test_bot' });
     });
 
-    // 2. Model Resolver Logic
-    describe('Model Resolution', () => {
-        test('resolveModel should handle case-insensitive names', () => {
-            // Note: Since we don't have real API keys in the test env, 
-            // the resolver will likely return fallback or null.
-            // We test the normalization logic.
-            const result = resolveModel('GPT-4o');
-            // Even without keys, it should be mapped correctly in the internal logic
-            // but might fallback if clients are null.
+    describe('Health and Config', () => {
+        test('GET /api/health returns service status', async () => {
+            const res = await request(app).get('/api/health');
+            expect(res.statusCode).toBe(200);
+            expect(res.body.status).toBe('ok');
+            expect(res.body.providers).toBeDefined();
+            expect(Array.isArray(res.body.models)).toBe(true);
         });
 
-        test('resolveModel should handle spaces', () => {
-            const result = resolveModel('llama 3');
-            // Should be normalized to 'llama-3'
+        test('GET /api/config/firebase returns env-backed firebase config', async () => {
+            const res = await request(app).get('/api/config/firebase');
+            expect(res.statusCode).toBe(200);
+            expect(res.body).toEqual({
+                apiKey: process.env.FIREBASE_API_KEY,
+                authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+                projectId: process.env.FIREBASE_PROJECT_ID,
+                storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
+                messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+                appId: process.env.FIREBASE_APP_ID,
+                measurementId: process.env.FIREBASE_MEASUREMENT_ID,
+            });
+        });
+
+        test('GET /api/config/firebase returns 503 if env config is missing', async () => {
+            const prev = process.env.FIREBASE_PROJECT_ID;
+            delete process.env.FIREBASE_PROJECT_ID;
+
+            const res = await request(app).get('/api/config/firebase');
+            expect(res.statusCode).toBe(503);
+            expect(res.body.error).toMatch(/missing/i);
+            expect(res.body.missing).toContain('projectId');
+
+            process.env.FIREBASE_PROJECT_ID = prev;
         });
     });
 
-    // 3. Bot Management Integration
-    describe('Bot Management', () => {
-        let testBotId;
+    describe('Model Routing and Metadata', () => {
+        test('GET /api/models returns model list', async () => {
+            const res = await request(app).get('/api/models');
+            expect(res.statusCode).toBe(200);
+            expect(Array.isArray(res.body.models)).toBe(true);
+            expect(res.body.models.length).toBeGreaterThan(0);
+        });
 
-        test('POST /api/bots should create a new bot', async () => {
-            const res = await request(app)
-                .post('/api/bots')
-                .send({
-                    name: 'Test Bot',
-                    emoji: '🧪',
-                    model: 'gpt-4o'
-                });
+        test('MODEL_ROUTES contains core model keys', () => {
+            expect(MODEL_ROUTES['gpt-4o']).toBeDefined();
+            expect(MODEL_ROUTES['claude-3.5']).toBeDefined();
+            expect(MODEL_ROUTES['gemini-2.0']).toBeDefined();
+            expect(MODEL_ROUTES['llama-3']).toBeDefined();
+        });
+
+        test('resolveModel returns null when no providers are initialized', () => {
+            expect(resolveModel('gpt-4o')).toBeNull();
+            expect(resolveModel('llama 3')).toBeNull();
+            expect(resolveModel('unknown-model')).toBeNull();
+        });
+    });
+
+    describe('Sessions and Chat', () => {
+        test('POST /api/sessions creates a session', async () => {
+            const res = await request(app).post('/api/sessions').send({});
+            expect(res.statusCode).toBe(200);
+            expect(res.body.sessionId).toBeTruthy();
+        });
+
+        test('GET /api/sessions/:id returns created session', async () => {
+            const create = await request(app).post('/api/sessions').send({});
+            const sessionId = create.body.sessionId;
+
+            const res = await request(app).get(`/api/sessions/${sessionId}`);
+            expect(res.statusCode).toBe(200);
+            expect(res.body).toHaveProperty('messages');
+            expect(Array.isArray(res.body.messages)).toBe(true);
+        });
+
+        test('GET /api/sessions/:id returns 404 for unknown session', async () => {
+            const res = await request(app).get('/api/sessions/does-not-exist');
+            expect(res.statusCode).toBe(404);
+            expect(res.body.error).toMatch(/not found/i);
+        });
+
+        test('DELETE /api/sessions/:id deletes an existing session', async () => {
+            const create = await request(app).post('/api/sessions').send({});
+            const sessionId = create.body.sessionId;
+
+            const del = await request(app).delete(`/api/sessions/${sessionId}`);
+            expect(del.statusCode).toBe(200);
+            expect(del.body.success).toBe(true);
+
+            const getAfterDelete = await request(app).get(`/api/sessions/${sessionId}`);
+            expect(getAfterDelete.statusCode).toBe(404);
+        });
+
+        test('POST /api/chat validates empty input', async () => {
+            const res = await request(app).post('/api/chat').send({ message: '   ' });
+            expect(res.statusCode).toBe(400);
+            expect(res.body.error).toMatch(/message is required/i);
+        });
+
+        test('POST /api/chat returns provider-unavailable when no keys are configured', async () => {
+            const res = await request(app).post('/api/chat').send({ message: 'hello', model: 'gpt-4o' });
+            expect(res.statusCode).toBe(503);
+            expect(res.body.error).toMatch(/No AI provider available/i);
+        });
+    });
+
+    describe('QR, WhatsApp, Wallet, Image', () => {
+        test('GET /api/qr validates required query param', async () => {
+            const res = await request(app).get('/api/qr');
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('GET /api/qr returns a QR data URL', async () => {
+            const res = await request(app).get('/api/qr').query({ data: 'https://example.com' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.qr).toMatch(/^data:image\/png;base64,/);
+        });
+
+        test('GET /api/whatsapp/status proxies handler status', async () => {
+            WhatsApp.getWAStatus.mockReturnValue({ status: 'connected', pairingCode: null, number: '12345' });
+            const res = await request(app).get('/api/whatsapp/status');
+            expect(res.statusCode).toBe(200);
+            expect(res.body.status).toBe('connected');
+            expect(res.body.number).toBe('12345');
+        });
+
+        test('GET /api/whatsapp/qr returns 404 when QR is unavailable', async () => {
+            WhatsApp.getQrDataURL.mockResolvedValue(null);
+            const res = await request(app).get('/api/whatsapp/qr');
+            expect(res.statusCode).toBe(404);
+        });
+
+        test('GET /api/whatsapp/qr returns QR when available', async () => {
+            WhatsApp.getQrDataURL.mockResolvedValue('data:image/png;base64,abc123');
+            const res = await request(app).get('/api/whatsapp/qr');
+            expect(res.statusCode).toBe(200);
+            expect(res.body.qr).toBe('data:image/png;base64,abc123');
+        });
+
+        test('POST /api/whatsapp/pair validates number', async () => {
+            const res = await request(app).post('/api/whatsapp/pair').send({});
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/whatsapp/pair returns pairing code', async () => {
+            WhatsApp.requestPairingCode.mockResolvedValue({ code: '999999' });
+            const res = await request(app).post('/api/whatsapp/pair').send({ number: '+1234567890' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.code).toBe('999999');
+        });
+
+        test('POST /api/whatsapp/pair returns 500 on handler failure', async () => {
+            WhatsApp.requestPairingCode.mockRejectedValue(new Error('pair-failed'));
+            const res = await request(app).post('/api/whatsapp/pair').send({ number: '+1234567890' });
+            expect(res.statusCode).toBe(500);
+            expect(res.body.error).toMatch(/pair-failed/);
+        });
+
+        test('POST /api/whatsapp/connect initializes whatsapp bridge', async () => {
+            const res = await request(app).post('/api/whatsapp/connect').send({ botId: 'bot-1' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(WhatsApp.initWhatsApp).toHaveBeenCalledTimes(1);
+            expect(typeof WhatsApp.initWhatsApp.mock.calls[0][0]).toBe('function');
+        });
+
+        test('POST /api/whatsapp/disconnect returns logout status', async () => {
+            WhatsApp.logoutWhatsApp.mockResolvedValue(false);
+            const res = await request(app).post('/api/whatsapp/disconnect').send({});
+            expect(res.statusCode).toBe(200);
+            expect(res.body.success).toBe(false);
+        });
+
+        test('POST /api/wallet/verify validates required fields', async () => {
+            const res = await request(app).post('/api/wallet/verify').send({});
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/wallet/verify verifies valid signature', async () => {
+            const keyPair = nacl.sign.keyPair();
+            const message = 'verify me';
+            const msgBytes = new TextEncoder().encode(message);
+            const signatureBytes = nacl.sign.detached(msgBytes, keyPair.secretKey);
+
+            const payload = {
+                publicKey: bs58.encode(Buffer.from(keyPair.publicKey)),
+                signature: Buffer.from(signatureBytes).toString('base64'),
+                message,
+            };
+
+            const res = await request(app).post('/api/wallet/verify').send(payload);
+            expect(res.statusCode).toBe(200);
+            expect(res.body.verified).toBe(true);
+            expect(res.body.publicKey).toBe(payload.publicKey);
+        });
+
+        test('POST /api/wallet/verify returns 401 for invalid signature', async () => {
+            const keyPair = nacl.sign.keyPair();
+            const message = 'original message';
+            const msgBytes = new TextEncoder().encode(message);
+            const signatureBytes = nacl.sign.detached(msgBytes, keyPair.secretKey);
+
+            const payload = {
+                publicKey: bs58.encode(Buffer.from(keyPair.publicKey)),
+                signature: Buffer.from(signatureBytes).toString('base64'),
+                message: 'tampered message',
+            };
+
+            const res = await request(app).post('/api/wallet/verify').send(payload);
+            expect(res.statusCode).toBe(401);
+        });
+
+        test('POST /api/image validates prompt', async () => {
+            const res = await request(app).post('/api/image').send({ prompt: '   ' });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/image returns fallback provider when OpenAI is unavailable', async () => {
+            const res = await request(app).post('/api/image').send({ prompt: 'futuristic city skyline' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.provider).toBe('pollinations');
+            expect(res.body.url).toContain('image.pollinations.ai');
+        });
+    });
+
+    describe('Bot Management and Channels', () => {
+        let botId;
+
+        test('POST /api/bots requires name', async () => {
+            const res = await request(app).post('/api/bots').send({});
+            expect(res.statusCode).toBe(400);
+            expect(res.body.error).toMatch(/name is required/i);
+        });
+
+        test('POST /api/bots creates bot with defaults and constraints', async () => {
+            const res = await request(app).post('/api/bots').send({
+                name: '  Test Bot  ',
+                creativity: 999,
+                responseLen: 'invalid',
+            });
             expect(res.statusCode).toBe(201);
             expect(res.body.name).toBe('Test Bot');
-            testBotId = res.body.id;
+            expect(res.body.creativity).toBe(100);
+            expect(res.body.responseLen).toBe('medium');
+            botId = res.body.id;
         });
 
-        test('GET /api/bots should list the created bot', async () => {
+        test('GET /api/bots lists bots', async () => {
             const res = await request(app).get('/api/bots');
             expect(res.statusCode).toBe(200);
-            expect(Array.isArray(res.body.bots)).toBeTruthy();
-            expect(res.body.bots.some(b => b.id === testBotId)).toBeTruthy();
+            expect(Array.isArray(res.body.bots)).toBe(true);
+            expect(res.body.bots.some((b) => b.id === botId)).toBe(true);
         });
 
-        test('GET /api/bots/:id should return the specific bot', async () => {
-            const res = await request(app).get(`/api/bots/${testBotId}`);
+        test('GET /api/bots/:id returns bot', async () => {
+            const res = await request(app).get(`/api/bots/${botId}`);
             expect(res.statusCode).toBe(200);
-            expect(res.body.id).toBe(testBotId);
+            expect(res.body.id).toBe(botId);
         });
 
-        test('DELETE /api/bots/:id should remove the bot', async () => {
-            const res = await request(app).delete(`/api/bots/${testBotId}`);
+        test('PUT /api/bots/:id updates allowed fields', async () => {
+            const res = await request(app).put(`/api/bots/${botId}`).send({
+                name: 'Renamed Bot',
+                active: false,
+                unexpectedField: 'ignored',
+            });
             expect(res.statusCode).toBe(200);
-            expect(res.body.deleted).toBe(true);
+            expect(res.body.name).toBe('Renamed Bot');
+            expect(res.body.active).toBe(false);
+            expect(res.body.unexpectedField).toBeUndefined();
+        });
+
+        test('POST /api/bots/:id/channels/telegram validates token format', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/telegram`)
+                .send({ token: 'bad-token' });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/bots/:id/channels/telegram connects with valid token', async () => {
+            telegramHandler.startTelegramBot.mockResolvedValue({ success: true, username: 'sharp_test_bot' });
+
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/telegram`)
+                .send({ token: '1234567890:abcdefghijklmnopqrstuvwxyz12345' });
+
+            expect(res.statusCode).toBe(200);
+            expect(res.body.connected).toBe(true);
+            expect(res.body.botUrl).toContain('https://t.me/sharp_test_bot');
+            expect(telegramHandler.startTelegramBot).toHaveBeenCalledTimes(1);
+        });
+
+        test('POST /api/bots/:id/channels/telegram returns 500 if deployment fails', async () => {
+            telegramHandler.startTelegramBot.mockResolvedValue({ success: false });
+
+            const res = await request(app)
+                .post('/api/bots/synthetic-telegram-id/channels/telegram')
+                .send({ token: '1234567890:abcdefghijklmnopqrstuvwxyz12345' });
+
+            expect(res.statusCode).toBe(500);
+            expect(res.body.error).toMatch(/Failed to deploy Telegram bot/i);
+        });
+
+        test('POST /api/bots/:id/channels/discord validates webhook URL', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/discord`)
+                .send({ webhookUrl: 'https://example.com/not-discord' });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/bots/:id/channels/discord connects with valid webhook', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/discord`)
+                .send({ webhookUrl: 'https://discord.com/api/webhooks/123/abc' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.connected).toBe(true);
+        });
+
+        test('POST /api/bots/:id/channels/slack validates token', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/slack`)
+                .send({});
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/bots/:id/channels/slack connects with token', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/channels/slack`)
+                .send({ token: 'xoxb-123456' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.connected).toBe(true);
+        });
+
+        test('POST /api/bots/:id/message validates message', async () => {
+            const res = await request(app).post(`/api/bots/${botId}/message`).send({});
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/bots/:id/message returns 500 when no Groq client is configured', async () => {
+            const res = await request(app)
+                .post(`/api/bots/${botId}/message`)
+                .send({ message: 'hello bot' });
+            expect(res.statusCode).toBe(500);
+            expect(typeof res.body.error).toBe('string');
+        });
+
+        test('DELETE /api/bots/:id removes bot', async () => {
+            const del = await request(app).delete(`/api/bots/${botId}`);
+            expect(del.statusCode).toBe(200);
+            expect(del.body.deleted).toBe(true);
+
+            const getDeleted = await request(app).get(`/api/bots/${botId}`);
+            expect(getDeleted.statusCode).toBe(404);
+        });
+
+        test('bot routes return 404 for unknown bot id where expected', async () => {
+            const unknownId = 'no-such-bot-id';
+
+            const getRes = await request(app).get(`/api/bots/${unknownId}`);
+            expect(getRes.statusCode).toBe(404);
+
+            const putRes = await request(app).put(`/api/bots/${unknownId}`).send({ name: 'x' });
+            expect(putRes.statusCode).toBe(404);
+
+            const delRes = await request(app).delete(`/api/bots/${unknownId}`);
+            expect(delRes.statusCode).toBe(404);
+
+            const discordRes = await request(app)
+                .post(`/api/bots/${unknownId}/channels/discord`)
+                .send({ webhookUrl: 'https://discord.com/api/webhooks/1/2' });
+            expect(discordRes.statusCode).toBe(404);
+
+            const slackRes = await request(app)
+                .post(`/api/bots/${unknownId}/channels/slack`)
+                .send({ token: 'xoxb-123' });
+            expect(slackRes.statusCode).toBe(404);
         });
     });
 
-    // 4. Wallet Verification Mock
-    test('POST /api/wallet/verify should fail with invalid data', async () => {
-        const res = await request(app)
-            .post('/api/wallet/verify')
-            .send({ publicKey: '', signature: '', message: '' });
-        expect(res.statusCode).toBe(400);
+    describe('Marketplace', () => {
+        test('GET /api/marketplace returns templates', async () => {
+            const res = await request(app).get('/api/marketplace');
+            expect(res.statusCode).toBe(200);
+            expect(Array.isArray(res.body.templates)).toBe(true);
+            expect(res.body.count).toBeGreaterThan(0);
+        });
+
+        test('GET /api/marketplace filters by category', async () => {
+            const res = await request(app).get('/api/marketplace').query({ category: 'support' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.templates.every((t) => t.category === 'support')).toBe(true);
+        });
+
+        test('GET /api/marketplace searches by q', async () => {
+            const res = await request(app).get('/api/marketplace').query({ q: 'code' });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.templates.length).toBeGreaterThan(0);
+            expect(res.body.templates.some((t) => /code/i.test(t.name))).toBe(true);
+        });
     });
 
+    describe('Auth', () => {
+        const password = 'StrongPass123!';
+        let email;
+        let token;
+
+        test('POST /api/auth/register validates name', async () => {
+            const res = await request(app).post('/api/auth/register').send({ email: uniqEmail(), password });
+            expect(res.statusCode).toBe(400);
+            expect(res.body.error).toMatch(/Name is required/i);
+        });
+
+        test('POST /api/auth/register validates email', async () => {
+            const res = await request(app)
+                .post('/api/auth/register')
+                .send({ name: 'Test', email: 'not-an-email', password });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/auth/register validates password length', async () => {
+            const res = await request(app)
+                .post('/api/auth/register')
+                .send({ name: 'Test', email: uniqEmail(), password: '123' });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/auth/register creates user', async () => {
+            email = uniqEmail('register');
+            const res = await request(app)
+                .post('/api/auth/register')
+                .send({ name: 'Auth User', email, password });
+            expect(res.statusCode).toBe(201);
+            expect(res.body.token).toBeTruthy();
+            expect(res.body.user.email).toBe(email.toLowerCase());
+            token = res.body.token;
+        });
+
+        test('POST /api/auth/register prevents duplicate email', async () => {
+            const res = await request(app)
+                .post('/api/auth/register')
+                .send({ name: 'Auth User', email, password });
+            expect(res.statusCode).toBe(409);
+        });
+
+        test('POST /api/auth/login validates required fields', async () => {
+            const res = await request(app).post('/api/auth/login').send({ email });
+            expect(res.statusCode).toBe(400);
+        });
+
+        test('POST /api/auth/login fails for unknown email', async () => {
+            const res = await request(app)
+                .post('/api/auth/login')
+                .send({ email: uniqEmail('unknown'), password });
+            expect(res.statusCode).toBe(401);
+        });
+
+        test('POST /api/auth/login fails for wrong password', async () => {
+            const res = await request(app)
+                .post('/api/auth/login')
+                .send({ email, password: 'wrong-password' });
+            expect(res.statusCode).toBe(401);
+        });
+
+        test('POST /api/auth/login succeeds with correct credentials', async () => {
+            const res = await request(app)
+                .post('/api/auth/login')
+                .send({ email, password });
+            expect(res.statusCode).toBe(200);
+            expect(res.body.token).toBeTruthy();
+            token = res.body.token;
+        });
+
+        test('GET /api/auth/me requires authentication', async () => {
+            const res = await request(app).get('/api/auth/me');
+            expect(res.statusCode).toBe(401);
+        });
+
+        test('GET /api/auth/me returns current user for valid token', async () => {
+            const res = await request(app)
+                .get('/api/auth/me')
+                .set('Authorization', `Bearer ${token}`);
+            expect(res.statusCode).toBe(200);
+            expect(res.body.email).toBe(email.toLowerCase());
+        });
+
+        test('PUT /api/auth/me requires authentication', async () => {
+            const res = await request(app).put('/api/auth/me').send({ name: 'Nope' });
+            expect(res.statusCode).toBe(401);
+        });
+
+        test('PUT /api/auth/me updates profile fields', async () => {
+            const longBio = 'x'.repeat(900);
+            const res = await request(app)
+                .put('/api/auth/me')
+                .set('Authorization', `Bearer ${token}`)
+                .send({ name: 'Updated Name', bio: longBio });
+
+            expect(res.statusCode).toBe(200);
+            expect(res.body.name).toBe('Updated Name');
+            expect(res.body.bio.length).toBe(500);
+        });
+
+        test('POST /api/auth/logout invalidates token', async () => {
+            const logout = await request(app)
+                .post('/api/auth/logout')
+                .set('Authorization', `Bearer ${token}`);
+            expect(logout.statusCode).toBe(200);
+            expect(logout.body.success).toBe(true);
+
+            const meAfterLogout = await request(app)
+                .get('/api/auth/me')
+                .set('Authorization', `Bearer ${token}`);
+            expect(meAfterLogout.statusCode).toBe(401);
+        });
+    });
+
+    describe('Routing Fallbacks', () => {
+        test('GET unknown API route returns JSON 404', async () => {
+            const res = await request(app).get('/api/route-that-does-not-exist');
+            expect(res.statusCode).toBe(404);
+            expect(res.body.error).toMatch(/Route not found/i);
+        });
+
+        test('GET /index.html redirects to canonical /', async () => {
+            const res = await request(app).get('/index.html');
+            expect(res.statusCode).toBe(301);
+            expect(res.headers.location).toBe('/');
+        });
+
+        test('GET /sharp-token.html redirects to canonical /sharp-token', async () => {
+            const res = await request(app).get('/sharp-token.html');
+            expect(res.statusCode).toBe(301);
+            expect(res.headers.location).toBe('/sharp-token');
+        });
+
+        test('canonical redirect preserves query string', async () => {
+            const res = await request(app).get('/marketplace.html?category=support&q=bot');
+            expect(res.statusCode).toBe(301);
+            expect(res.headers.location).toBe('/marketplace?category=support&q=bot');
+        });
+
+        test('GET extensionless page resolves to matching .html file', async () => {
+            const res = await request(app).get('/marketplace');
+            expect(res.statusCode).toBe(200);
+            expect(res.headers['content-type']).toMatch(/html/);
+        });
+
+        test('GET unknown non-API route returns frontend index', async () => {
+            const res = await request(app).get('/totally-unknown-page');
+            expect(res.statusCode).toBe(200);
+            expect(res.headers['content-type']).toMatch(/html/);
+        });
+    });
 });

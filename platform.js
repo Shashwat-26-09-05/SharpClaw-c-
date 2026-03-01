@@ -19,6 +19,14 @@ const API_BASE = window.location.protocol === 'file:'
     ? 'http://localhost:3001/api'
     : '/api';
 
+function isFirestorePermissionError(err) {
+    if (!err) return false;
+    const code = String(err.code || '').toLowerCase();
+    const msg = String(err.message || '').toLowerCase();
+    return code === 'permission-denied'
+        || msg.includes('missing or insufficient permissions');
+}
+
 // ─── Bot Store (Firestore) ───────────────────────────────────
 const BotStore = {
     async getAll() {
@@ -127,32 +135,41 @@ const UserStore = {
     async sync(user) {
         if (!user) return null;
         const userRef = doc(db, 'users', user.uid);
-        const snap = await getDoc(userRef);
-
         const userData = {
             uid: user.uid,
             email: user.email || '',
             name: user.displayName || (user.email ? user.email.split('@')[0] : (user.phoneNumber || 'User')),
             photoURL: user.photoURL || '',
             lastLogin: Date.now(),
-            updatedAt: Date.now()
+            updatedAt: Date.now(),
+            createdAt: Date.now(),
+            credits: 100,
+            plan: 'free',
+            bio: ''
         };
 
-        if (!snap.exists()) {
-            // New user defaults
-            userData.createdAt = Date.now();
-            userData.credits = 100;
-            userData.plan = 'free';
-            userData.bio = '';
-            await setDoc(userRef, userData);
-        } else {
+        try {
+            const snap = await getDoc(userRef);
+
+            if (!snap.exists()) {
+                // New user defaults
+                await setDoc(userRef, userData);
+                return userData;
+            }
+
             // Update existing
             await setDoc(userRef, {
                 lastLogin: userData.lastLogin,
                 updatedAt: userData.updatedAt
             }, { merge: true });
+            return { ...snap.data(), ...userData };
+        } catch (e) {
+            if (isFirestorePermissionError(e)) {
+                console.warn('[UserStore] Firestore permission denied. Using auth profile fallback.');
+                return userData;
+            }
+            throw e;
         }
-        return snap.exists() ? { ...snap.data(), ...userData } : userData;
     },
 
     async get(uid) {
@@ -383,7 +400,11 @@ injectNav();
 
 onAuthStateChanged(auth, async (user) => {
     if (user) {
-        await UserStore.sync(user);
+        try {
+            await UserStore.sync(user);
+        } catch (e) {
+            console.error('[AuthState] User sync failed:', e);
+        }
     }
     injectNav();
 });

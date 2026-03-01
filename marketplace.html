@@ -59,7 +59,7 @@
     <div class="modal-overlay" id="installModal" onclick="if(event.target===this)closeInstall()">
         <div class="modal-box">
             <div class="modal-header">
-                <h3 id="installModalTitle">Install Template</h3>
+                <h3 id="installModalTitle">Use Template</h3>
                 <button class="modal-close" onclick="closeInstall()">✕</button>
             </div>
             <p class="modal-desc" id="installModalDesc"></p>
@@ -152,7 +152,7 @@
             <span class="mc-price-free">${t.price === 0 ? 'Free' : '$' + t.price + ' $Sharp'}</span>
           </div>
           <button class="cta-btn cta-primary" onclick="openInstall('${t.id}')"
-            style="width:100%;margin-top:14px;padding:10px">Install Template →</button>
+            style="width:100%;margin-top:14px;padding:10px">Use Template →</button>
         </div>`).join('')
                 : `<div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--text-2)"><div style="font-size:48px;margin-bottom:16px">🔍</div><h3>No templates found</h3></div>`;
         }

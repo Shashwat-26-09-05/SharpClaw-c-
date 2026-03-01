@@ -6,13 +6,15 @@ echo   Aifredo AI Chat Platform - Backend Server
 echo =============================================
 echo.
 
-:: Check if .env exists
-if not exist "%~dp0.env" (
-  echo [SETUP] First run detected - creating .env from template...
-  copy "%~dp0.env.example" "%~dp0.env" >nul
-  echo [SETUP] .env created! Please edit it to add your API keys.
+set ROOT_DIR=%~dp0..
+
+:: Check if root .env exists
+if not exist "%ROOT_DIR%\.env" (
+  echo [SETUP] First run detected - creating root .env from template...
+  copy "%ROOT_DIR%\.env.example" "%ROOT_DIR%\.env" >nul
+  echo [SETUP] .env created at project root. Please edit it to add your API keys.
   echo.
-  echo   Open server\.env and add at least ONE API key:
+  echo   Open .env at project root and add at least ONE API key:
   echo   - GROQ_API_KEY  (free: console.groq.com)
   echo   - GOOGLE_API_KEY (free: aistudio.google.com)
   echo   - OPENAI_API_KEY
@@ -21,10 +23,10 @@ if not exist "%~dp0.env" (
   pause
 )
 
-:: Check if node_modules exists
-if not exist "%~dp0node_modules\" (
+:: Check if root node_modules exists
+if not exist "%ROOT_DIR%\node_modules\" (
   echo [SETUP] Installing dependencies...
-  cd /d "%~dp0"
+  cd /d "%ROOT_DIR%"
   npm install
   echo.
 )
@@ -33,6 +35,6 @@ if not exist "%~dp0node_modules\" (
 echo [START] Launching backend on http://localhost:3001
 echo [INFO]  Keep this window open while using the chat app.
 echo.
-cd /d "%~dp0"
-node server.js
+cd /d "%ROOT_DIR%"
+node server\server.js
 pause

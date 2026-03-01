@@ -780,6 +780,26 @@
             if (text) text.textContent = loading ? 'Processing...' : label;
         }
 
+        function isFirestorePermissionError(err) {
+            if (!err) return false;
+            const code = String(err.code || '').toLowerCase();
+            const msg = String(err.message || '').toLowerCase();
+            return code === 'permission-denied' || msg.includes('missing or insufficient permissions');
+        }
+
+        async function syncUserBestEffort(user) {
+            try {
+                await window.UserStore.sync(user);
+                return true;
+            } catch (err) {
+                if (isFirestorePermissionError(err)) {
+                    console.warn('[Auth] Firestore permission denied during profile sync. Continuing with auth-only session.');
+                    return false;
+                }
+                throw err;
+            }
+        }
+
         // ── Email Auth ──
         async function handleEmailLogin(e) {
             e.preventDefault();
@@ -810,7 +830,10 @@
             try {
                 const cred = await createUserWithEmailAndPassword(auth, email, password);
                 await updateProfile(cred.user, { displayName: name });
-                await window.UserStore.sync(cred.user);
+                const synced = await syncUserBestEffort(cred.user);
+                if (!synced) {
+                    showToast('Account created, but Firestore access is blocked by rules.', 'info', 'ℹ️');
+                }
                 showToast('Welcome to Sharp AI! 🚀', 'success', '🎉');
                 setTimeout(() => window.location.href = 'dashboard.html', 1000);
             } catch (err) {
@@ -825,7 +848,10 @@
             const provider = new GoogleAuthProvider();
             try {
                 const result = await signInWithPopup(auth, provider);
-                await window.UserStore.sync(result.user);
+                const synced = await syncUserBestEffort(result.user);
+                if (!synced) {
+                    showToast('Signed in, but Firestore access is blocked by rules.', 'info', 'ℹ️');
+                }
                 showToast('Welcome to Sharp AI! 🚀', 'success', '🎉');
                 setTimeout(() => window.location.href = 'dashboard.html', 1000);
             } catch (err) {
@@ -888,7 +914,10 @@
                         const name = document.getElementById('regPhoneName').value.trim() || 'Phone User';
                         await updateProfile(result.user, { displayName: name });
                     }
-                    await window.UserStore.sync(result.user);
+                    const synced = await syncUserBestEffort(result.user);
+                    if (!synced) {
+                        showToast('Signed in, but Firestore access is blocked by rules.', 'info', 'ℹ️');
+                    }
                     showToast('Success! Redirecting...', 'success', '🚀');
                     setTimeout(() => window.location.href = 'dashboard.html', 1000);
                 } catch (err) {

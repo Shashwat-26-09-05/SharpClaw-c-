@@ -1112,7 +1112,7 @@ function getDemoReply(question) {
   if (q.includes('table') || q.includes('markdown')) {
     return `📊 **Markdown Table Example**\n\nHere's a table of the planets:\n\n| Planet | Distance (AU) | Type | Moons |\n|--------|--------------|------|-------|\n| Mercury | 0.39 | Rocky | 0 |\n| Venus | 0.72 | Rocky | 0 |\n| Earth | 1.00 | Rocky | 1 |\n| Mars | 1.52 | Rocky | 2 |\n| Jupiter | 5.20 | Gas Giant | 95 |\n| Saturn | 9.58 | Gas Giant | 146 |\n\nSharp AI renders **full GFM markdown** including tables, code blocks, headings, and lists! 🌟`;
   }
-  return `🌟 **Sharp AI Response** *(Demo Mode)*\n\nThank you for your question! I'm currently running in demo mode without a live backend connection.\n\nTo get real AI responses powered by **${currentModel}**, make sure:\n1. The backend server is running (\`node server.js\`)\n2. Your Groq API key is in \`server/.env\`\n3. Visit \`http://localhost:3001\`\n\nTry asking about:\n- 🌌 Space & astronomy\n- 💻 Code & programming\n- ⚛️ Quantum computing\n- 📊 Markdown tables\n\nThe shooting stars are real though — you're chatting under the cosmos! 🌠`;
+  return `🌟 **Sharp AI Response** *(Demo Mode)*\n\nThank you for your question! I'm currently running in demo mode without a live backend connection.\n\nTo get real AI responses powered by **${currentModel}**, make sure:\n1. The backend server is running (\`node server.js\`)\n2. Your Groq API key is in root \`.env\`\n3. Visit \`http://localhost:3001\`\n\nTry asking about:\n- 🌌 Space & astronomy\n- 💻 Code & programming\n- ⚛️ Quantum computing\n- 📊 Markdown tables\n\nThe shooting stars are real though — you're chatting under the cosmos! 🌠`;
 }
 
 // ─────────────────────────────────────────────
