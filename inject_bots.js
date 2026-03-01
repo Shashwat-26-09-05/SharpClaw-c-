@@ -130,7 +130,7 @@ for (let c of categories) {
 const botsJson = JSON.stringify(bots, null, 4);
 
 // 1. Update platform.js
-const pPath = path.join(__dirname, "platform.js");
+const pPath = path.join(__dirname, "public", "platform.js");
 let platStr = fs.readFileSync(pPath, "utf8");
 const pStart = platStr.indexOf("const MARKETPLACE_TEMPLATES = [");
 const pEnd = platStr.indexOf("];", pStart) + 2;

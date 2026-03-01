@@ -114,8 +114,8 @@ app.use((req, res, next) => {
 });
 
 // ── Serve Frontend Static Files ───────────────────────────────────────────────
-// Serves index.html, style.css, app.js from the parent aifredo-clone/ folder
-const FRONTEND_DIR = path.join(__dirname, "..");
+// Serves index.html, CSS, JS, and static SEO files from /public.
+const FRONTEND_DIR = path.join(__dirname, "..", "public");
 
 // Prefer pre-generated modern image formats when available.
 app.use((req, res, next) => {
