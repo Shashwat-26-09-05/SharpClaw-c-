@@ -116,6 +116,44 @@ app.use((req, res, next) => {
 // ── Serve Frontend Static Files ───────────────────────────────────────────────
 // Serves index.html, style.css, app.js from the parent aifredo-clone/ folder
 const FRONTEND_DIR = path.join(__dirname, "..");
+
+// Prefer pre-generated modern image formats when available.
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  if (req.path.startsWith("/api/")) return next();
+
+  const extension = path.extname(req.path).toLowerCase();
+  if (![".png", ".jpg", ".jpeg"].includes(extension)) return next();
+
+  const normalizedReqPath = req.path.replace(/^\/+/, "");
+  const absoluteSourcePath = path.join(FRONTEND_DIR, normalizedReqPath);
+  const parsedPath = path.parse(absoluteSourcePath);
+  const acceptHeader = String(req.headers.accept || "").toLowerCase();
+  const candidates = [];
+
+  if (acceptHeader.includes("image/avif")) {
+    candidates.push(parsedPath.name + ".avif");
+  }
+  if (acceptHeader.includes("image/webp")) {
+    candidates.push(parsedPath.name + ".webp");
+  }
+
+  for (const candidateName of candidates) {
+    const candidatePath = path.join(parsedPath.dir, candidateName);
+    if (!fs.existsSync(candidatePath)) continue;
+
+    const reqPathDir = path.posix.dirname(req.path.replace(/\\/g, "/"));
+    const relativeDir = reqPathDir === "." ? "" : reqPathDir;
+    const candidateReqPath = "/" + path.posix.join(relativeDir, candidateName);
+    req.url =
+      candidateReqPath +
+      (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "");
+    break;
+  }
+
+  next();
+});
+
 app.use(
   express.static(FRONTEND_DIR, {
     index: "index.html",

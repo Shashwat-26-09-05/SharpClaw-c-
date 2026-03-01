@@ -4,12 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Marketplace — Sharp AI</title>
+    <meta
+      name="description"
+      content="Browse, install, and publish bot templates and integrations in the Sharp AI marketplace."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
   </head>
 
   <body>
@@ -38,6 +57,15 @@
         >
           Buy proven templates. Install in one click. Go live in seconds.
         </p>
+        <section class="tldr-section" aria-label="TLDR marketplace summary">
+          <div class="tldr-card">
+            <div class="tldr-label">TL;DR</div>
+            <p class="tldr-text">
+              Discover ready-made bots by category, install instantly, and
+              launch from Builder with zero setup friction.
+            </p>
+          </div>
+        </section>
       </div>
 
       <!-- Search + filters -->
@@ -84,7 +112,56 @@
         </div>
       </div>
 
-      <div class="market-grid" id="marketGrid"></div>
+      <div class="market-grid" id="marketGrid">
+        <article class="market-card">
+          <div class="mc-head">
+            <div class="mc-emoji">🎧</div>
+            <div>
+              <div class="mc-name">Customer Support Bot</div>
+              <div class="mc-model">GPT-4o · support</div>
+            </div>
+          </div>
+          <p class="mc-desc">
+            Handles FAQs, escalates complex issues, and tracks tickets.
+          </p>
+          <div class="mc-footer">
+            <span class="mc-installs">⬇ 12,840 installs</span>
+            <span class="mc-price-free">Free</span>
+          </div>
+        </article>
+        <article class="market-card">
+          <div class="mc-head">
+            <div class="mc-emoji">💼</div>
+            <div>
+              <div class="mc-name">Sales Assistant</div>
+              <div class="mc-model">Claude 3.5 · sales</div>
+            </div>
+          </div>
+          <p class="mc-desc">
+            Qualifies leads, books demos, and answers product questions.
+          </p>
+          <div class="mc-footer">
+            <span class="mc-installs">⬇ 9,200 installs</span>
+            <span class="mc-price-free">Free</span>
+          </div>
+        </article>
+        <article class="market-card">
+          <div class="mc-head">
+            <div class="mc-emoji">💻</div>
+            <div>
+              <div class="mc-name">Code Helper</div>
+              <div class="mc-model">GPT-4o · developer</div>
+            </div>
+          </div>
+          <p class="mc-desc">
+            Debugs code, explains concepts, and writes clean functions.
+          </p>
+          <div class="mc-footer">
+            <span class="mc-installs">⬇ 22,100 installs</span>
+            <span class="mc-price-free">Free</span>
+          </div>
+        </article>
+      </div>
 
       <!-- Submit your bot CTA -->
       <div
@@ -195,7 +272,7 @@
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
     <script>
       const categories = [
         "support",

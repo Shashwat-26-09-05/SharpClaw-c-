@@ -4,10 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Channels — Sharp AI</title>
+    <meta
+      name="description"
+      content="Connect and deploy your Sharp AI bot to messaging platforms and web channels."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <style>
       /* ── Modern Scanner FX ── */
       .qr-wrapper {
@@ -199,7 +218,7 @@
       }
     </style>
     <link rel="stylesheet" href="platform.css" />
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
   </head>
 
   <body>
@@ -458,6 +477,10 @@
               id="waShareQrImg"
               src=""
               alt="Share QR Code"
+              width="200"
+              height="200"
+              loading="lazy"
+              decoding="async"
               style="
                 width: 100%;
                 height: 100%;
@@ -524,7 +547,7 @@
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
     <script type="module">
       import { auth, db } from "./firebase.js";
       import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -536,7 +559,7 @@
       const CHANNELS_DEF = [
         {
           id: "whatsapp",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/whatsapp.svg" width="28" style="filter: invert(1);"/>',
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/whatsapp.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "WhatsApp",
           color: "#25D366",
           desc: "Scan a QR code to link your own WhatsApp account. The bot will automatically reply to any private messages you receive.",
@@ -545,7 +568,7 @@
         },
         {
           id: "telegram",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" style="filter: invert(1);"/>',
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "Telegram",
           color: "#229ED9",
           desc: "Connect with your Telegram Bot Token from @BotFather. Your bot will reply to users in any Telegram chat.",
@@ -560,7 +583,7 @@
         },
         {
           id: "discord",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/discord.svg" width="28" style="filter: invert(1);"/>',
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/discord.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "Discord",
           color: "#5865F2",
           desc: "Paste your Discord Server's Webhook URL. Your bot will read and reply to messages in that channel.",
@@ -584,7 +607,7 @@
         },
         {
           id: "slack",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/slack.svg" width="28" style="filter: invert(1);"/>',
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/slack.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "Slack",
           color: "#E01E5A",
           desc: "Connect your Slack workspace via OAuth. Your bot will respond in any channel it's added to.",
@@ -599,7 +622,7 @@
         },
         {
           id: "signal",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/signal.svg" width="28" style="filter: invert(1);"/>',
+          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/signal.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "Signal",
           color: "#3A76F0",
           desc: "End-to-end encrypted messaging. Signal bot integration coming soon.",
@@ -917,7 +940,7 @@
               const qrRes = await fetch(`${API_BASE}/whatsapp/qr`);
               const { qr } = await qrRes.json();
               if (qr && !qrContainer.querySelector("img")) {
-                qrContainer.innerHTML = `<img src="${qr}" style="width:100%;height:100%;border-radius:8px;"/>`;
+                qrContainer.innerHTML = `<img src="${qr}" alt="WhatsApp connect QR" width="220" height="220" loading="lazy" decoding="async" style="width:100%;height:100%;border-radius:8px;"/>`;
                 document.getElementById("waScannerOverlay").style.display =
                   "block";
                 if (waInitTimeout) clearTimeout(waInitTimeout);

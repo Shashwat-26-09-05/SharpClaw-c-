@@ -8,12 +8,27 @@
       name="description"
       content="Sign in or create your Sharp AI account."
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
     <style>
       /* ── Auth page layout ── */
       .auth-page {
@@ -521,6 +536,10 @@
                 src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
                 class="google-icon"
                 alt="Google"
+                width="18"
+                height="18"
+                decoding="async"
+                fetchpriority="low"
               />
               Sign in with Google
             </button>
@@ -644,6 +663,10 @@
                 src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
                 class="google-icon"
                 alt="Google"
+                width="18"
+                height="18"
+                decoding="async"
+                fetchpriority="low"
               />
               Sign up with Google
             </button>
@@ -792,7 +815,7 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
     <script type="module">
       import { auth, db } from "./firebase.js";
       import {

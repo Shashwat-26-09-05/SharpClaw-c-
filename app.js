@@ -498,7 +498,7 @@ function appendImageMessage(imgUrl, prompt) {
         <div class="img-gen-label">🎨 Generated Image</div>
         <div class="img-gen-prompt">"${escHtml(prompt)}"</div>
         <div class="img-gen-wrap">
-          <img src="${imgUrl}" alt="${escHtml(prompt)}" class="gen-img" onerror="this.src=''; this.parentElement.innerHTML='<div class=\\'img-error\\'>❌ Image failed to load. Try again.</div>'" onload="this.style.opacity=1;scrollToBottom();" style="opacity:0;transition:opacity .4s">
+          <img src="${imgUrl}" alt="${escHtml(prompt)}" class="gen-img" width="768" height="512" loading="lazy" decoding="async" onerror="this.src=''; this.parentElement.innerHTML='<div class=\\'img-error\\'>❌ Image failed to load. Try again.</div>'" onload="this.style.opacity=1;scrollToBottom();" style="opacity:0;transition:opacity .4s">
         </div>
         <div class="img-actions">
           <a href="${imgUrl}" target="_blank" class="msg-action-btn">

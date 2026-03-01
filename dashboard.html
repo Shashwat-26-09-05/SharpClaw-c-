@@ -4,10 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dashboard — Sharp AI</title>
+    <meta
+      name="description"
+      content="Manage active bots, monitor performance, and control deployments from the Sharp AI dashboard."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
     <style>
       /* ── Dashboard Sections ── */
@@ -490,7 +509,7 @@
         margin-top: 2px;
       }
     </style>
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
   </head>
 
   <body>
@@ -879,7 +898,7 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
     <script type="module">
       import { auth, db } from "./firebase.js";
       import {

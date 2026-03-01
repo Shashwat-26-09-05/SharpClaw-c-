@@ -4,10 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pricing &mdash; Sharp AI</title>
+    <meta
+      name="description"
+      content="Review Sharp AI pricing, usage costs, and plan options for creators and teams."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
     <style>
       .faq-section {
@@ -49,7 +68,7 @@
         line-height: 1.7;
       }
     </style>
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
   </head>
 
   <body>
@@ -62,6 +81,16 @@
         No subscriptions. No lock-in. Pay for what you use from a prepaid
         balance.
       </p>
+      <section class="tldr-section" aria-label="TLDR pricing summary">
+        <div class="tldr-card">
+          <div class="tldr-label">TL;DR</div>
+          <p class="tldr-text">
+            Start free, then pay only for usage. AI messages are metered, bot
+            hosting and channel integrations stay free, and your prepaid balance
+            never expires.
+          </p>
+        </div>
+      </section>
 
       <div class="pricing-card" style="margin: 40px auto 0">
         <div class="pricing-row">
@@ -311,6 +340,6 @@
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
   </body>
 </html>

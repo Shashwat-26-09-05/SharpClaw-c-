@@ -8,10 +8,25 @@
       name="description"
       content="1,000,000,000 $Sharp — transparent allocation, on-chain verifiable. See the full breakdown, vesting schedule, and token utility."
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
     <style>
       /* ── Tokenomics page–specific overrides ── */
@@ -407,7 +422,7 @@
         }
       }
     </style>
-    <script src="seo.js"></script>
+    <script src="seo.js" defer></script>
   </head>
 
   <body>
@@ -422,6 +437,16 @@
           1,000,000,000 <strong>$Sharp</strong> — transparent allocation,
           on-chain verifiable.
         </p>
+        <section class="tldr-section" aria-label="TLDR tokenomics summary">
+          <div class="tldr-card">
+            <div class="tldr-label">TL;DR</div>
+            <p class="tldr-text">
+              Supply is fixed at 1B $Sharp with transparent allocation and
+              vesting. Utility ties directly to bot creation, usage, rewards,
+              and marketplace growth.
+            </p>
+          </div>
+        </section>
       </div>
 
       <!-- ── ALLOCATION BAR ── -->
@@ -748,7 +773,7 @@
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
+    <script src="animation.js" defer></script>
     <script>
       // ── Allocation data ──────────────────────────────────
       const ALLOC = [
