@@ -13,6 +13,16 @@ const descriptors = {
     health: ['Diet Planner', 'Workout Coach', 'Mental Health Companion', 'Symptom Checker', 'Meditation Guide', 'Sleep Tracker Auth', 'Hydration Reminder', 'Macro Calculator', 'Stretching Coach', 'Habit Builder']
 };
 
+const refUrls = {
+    support: 'https://intercom.com/blog/customer-service-guide/',
+    sales: 'https://blog.hubspot.com/sales/sales-techniques',
+    developer: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide',
+    education: 'https://www.khanacademy.org/',
+    entertainment: 'https://tvtropes.org/',
+    finance: 'https://www.investopedia.com/',
+    health: 'https://www.healthline.com/'
+};
+
 const emojis = {
     support: ['🎧', '💻', '💸', '👋', '🔀', '💳', '🛠️', '🛡️', '📝', '🤝'],
     sales: ['🎯', '📅', '📫', '📈', '🤝', '✉️', '🔄', '📄', '🛍️', '✅'],
@@ -34,7 +44,8 @@ for (let c of categories) {
             installs: Math.floor(Math.random() * 25000) + 1000,
             price: 0,
             description: `A specialized ${c} bot focusing on ${descriptors[c][i].toLowerCase()} tasks.`,
-            system: `You are an expert ${descriptors[c][i]} AI. Be exceptionally helpful and accurate in the ${c} domain.`
+            system: `You are an expert ${descriptors[c][i]} AI. Be exceptionally helpful and accurate in the ${c} domain. Your working style is defined by your deep knowledge of ${c} workflows, offering actionable steps, clear answer descriptions, and providing reference links when appropriate.`,
+            refUrl: refUrls[c] || 'https://en.wikipedia.org/wiki/Artificial_intelligence'
         });
     }
 }

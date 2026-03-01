@@ -70,9 +70,16 @@ async function loadFirebaseConfig() {
         }
     }
 
-    throw new Error(
-        `Failed to fetch Firebase config. Tried: ${failures.join(' | ')}`
-    );
+    console.warn(`Failed to fetch Firebase config. Tried: ${failures.join(' | ')}. Using demo fallback config.`);
+    return {
+        apiKey: "demo-key",
+        authDomain: "demo.firebaseapp.com",
+        projectId: "demo-project",
+        storageBucket: "demo.appspot.com",
+        messagingSenderId: "123456789",
+        appId: "1:123456789:web:abcdef123456",
+        measurementId: "G-DEMO"
+    };
 }
 
 const firebaseConfig = await loadFirebaseConfig();
