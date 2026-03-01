@@ -157,13 +157,13 @@ FIREBASE_MEASUREMENT_ID=G-XXXXXXXXXX
 - Select a support email.
 - Add project public-facing name if prompted.
 
-7. Open **Authentication -> Settings -> Authorized domains**.
+1. Open **Authentication -> Settings -> Authorized domains**.
 2. Add all domains you use:
 
 - `localhost`
 - your deployed frontend domain (for example `app.yourdomain.com`)
 
-9. Restart your app server after env/config updates:
+1. Restart your app server after env/config updates:
 
 ```bash
 npm start
@@ -182,16 +182,16 @@ npm start
 - Confirm the correct project is selected.
 - Click **Enable** if prompted.
 
-7. Configure Firestore rules:
+1. Configure Firestore rules:
 
 - In **Firestore Database -> Rules**, allow your intended access pattern.
 - For local testing only, you can use a temporary permissive rule and tighten it before production.
 
-8. Verify Firestore is reachable by loading your app page that seeds FAQs:
+1. Verify Firestore is reachable by loading your app page that seeds FAQs:
 
 - `http://localhost:3001/sharp-token`
 
-9. In Firestore Console, confirm collection `faqs` is created with documents like `sharp_faq_01`.
+1. In Firestore Console, confirm collection `faqs` is created with documents like `sharp_faq_01`.
 
 ### Firestore Security Rules (Copy/Paste for Deployment)
 
