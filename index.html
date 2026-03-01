@@ -7,14 +7,55 @@
     <title>Sharp AI — Build AI Bots. Deploy Everywhere.</title>
     <meta name="description"
         content="Create AI bots in minutes. Deploy to Telegram, WhatsApp, Discord, or any website." />
-    <link rel="stylesheet"
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style"
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+        media="print" onload="this.media='all'" />
+    <noscript>
+        <link rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" />
+    </noscript>
     <link rel="stylesheet" href="platform.css" />
 </head>
 
 <body>
     <canvas id="space-canvas"></canvas>
-    <div id="platformNav"></div>
+        <nav class="platform-nav" id="platNav">
+        <div class="nav-brand">
+            <a href="index.html" class="nav-logo-link">
+                <div class="nav-logo-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"
+                            fill="url(#navGrad)" stroke="none" />
+                        <defs>
+                            <linearGradient id="navGrad" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#facc15" />
+                                <stop offset="100%" stop-color="#f43f5e" />
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </div>
+                <span class="nav-logo-text">Sharp<span class="nav-logo-accent"> AI</span></span>
+            </a>
+        </div>
+        <div class="nav-links" id="navLinks">
+            <a href="index.html" class="nav-link active">Home</a>
+            <a href="dashboard.html" class="nav-link">Dashboard</a>
+            <a href="pricing.html" class="nav-link">Pricing</a>
+            <a href="marketplace.html" class="nav-link">Marketplace</a>
+            <a href="sharp-token.html" class="nav-pill"><span class="nav-dot"></span>$Sharp</a>
+        </div>
+        <div class="nav-actions">
+            <a href="login.html" class="nav-btn nav-btn-ghost">Login</a>
+            <a href="builder.html" class="nav-btn nav-btn-primary">Start Building &rarr;</a>
+            <button class="nav-hamburger" onclick="toggleMobileNav()" id="hamburger" aria-label="Toggle navigation menu">
+                <span></span><span></span><span></span>
+            </button>
+        </div>
+    </nav>
     <main>
 
         <!-- HERO -->
@@ -288,87 +329,108 @@
     </div>
     <div id="toastContainer" class="toast-container"></div>
 
-    <script type="module" src="platform.js"></script>
-    <script src="animation.js"></script>
-    <script type="module">
-        import { auth, db } from './firebase.js';
-        import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-        import { doc, getDoc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+        <script src="animation.js" defer></script>
+    <script>
+        'use strict';
 
-        let completedTasks = new Set();
-        let claimsCount = 0;
+        const completedTasks = new Set(JSON.parse(localStorage.getItem('sharp-tasks') || '[]'));
+        let claimsCount = parseInt(localStorage.getItem('sharp-claims') || '0', 10);
 
-        onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                try {
-                    // Sync user using centralized logic
-                    const profile = await UserStore.sync(user);
-                    completedTasks = new Set(profile.tasks || []);
-                    claimsCount = profile.claims || 0;
-                    syncUI();
-                } catch (e) { console.error("Error loading user state:", e); }
-            } else {
-                // Fallback to local if not logged in
-                completedTasks = new Set(JSON.parse(localStorage.getItem('sharp-tasks') || '[]'));
-                claimsCount = parseInt(localStorage.getItem('sharp-claims') || '0');
-                syncUI();
-            }
-        });
-
-        function syncUI() {
-            completedTasks.forEach(n => {
-                const el = document.getElementById('fc' + n);
-                if (el) { el.textContent = '✓'; el.style.color = '#10b981'; }
-            });
-            document.getElementById('claimsCount').textContent = claimsCount + ' / 10,000';
-            document.getElementById('claimsBar').style.width = Math.min(claimsCount / 100, 100) + '%';
-        }
-
-        window.markTask = async function (n) {
-            if (completedTasks.has(n)) return;
-            completedTasks.add(n);
-            const el = document.getElementById('fc' + n);
-            if (el) { el.textContent = '✓'; el.style.color = '#10b981'; }
-
-            if (auth.currentUser) {
-                try {
-                    await updateDoc(doc(db, "users", auth.currentUser.uid), {
-                        tasks: [...completedTasks]
-                    });
-                } catch (e) { console.error("Error saving task:", e); }
-            } else {
-                localStorage.setItem('sharp-tasks', JSON.stringify([...completedTasks]));
-            }
-        }
-
-        window.claimSharp = async function () {
-            if (completedTasks.size < 3) {
-                showToast('Complete 3+ tasks first!', 'error', '⚠️');
+        function updateNavOnScroll() {
+            const nav = document.getElementById('platNav');
+            if (!nav) return;
+            if (window.scrollY > 20) {
+                nav.style.background = 'rgba(1, 1, 3, 0.98)';
+                nav.style.height = '64px';
+                nav.style.borderBottomColor = 'rgba(250, 204, 21, 0.25)';
                 return;
             }
-            claimsCount++;
-            document.getElementById('claimsCount').textContent = claimsCount + ' / 10,000';
-            document.getElementById('claimsBar').style.width = Math.min(claimsCount / 100, 100) + '%';
+            nav.style.background = 'rgba(1, 1, 3, 0.94)';
+            nav.style.height = '72px';
+            nav.style.borderBottomColor = 'rgba(250, 204, 21, 0.12)';
+        }
 
-            if (auth.currentUser) {
-                try {
-                    await updateDoc(doc(db, "users", auth.currentUser.uid), {
-                        claims: claimsCount
-                    });
-                } catch (e) { console.error("Error saving claim:", e); }
-            } else {
-                localStorage.setItem('sharp-claims', claimsCount);
+        function syncUI() {
+            completedTasks.forEach((n) => {
+                const el = document.getElementById(`fc${n}`);
+                if (!el) return;
+                el.textContent = '\u2713';
+                el.style.color = '#10b981';
+            });
+            document.getElementById('claimsCount').textContent = `${claimsCount} / 10,000`;
+            document.getElementById('claimsBar').style.width = `${Math.min(claimsCount / 100, 100)}%`;
+        }
+
+        window.showToast = function (msg, type = 'info', icon = '\u2139') {
+            let container = document.getElementById('toastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toastContainer';
+                container.className = 'toast-container';
+                document.body.appendChild(container);
             }
-            showToast('$Sharp claimed! Processing on Solana 🎉', 'success', '🪙');
-        }
 
-        window.openWalletModal = function () { document.getElementById('walletModal').classList.add('open'); }
-        window.closeWallet = function () { document.getElementById('walletModal').classList.remove('open'); }
-        window.connectWallet = function (n) { closeWallet(); markTask(2); showToast(n + ' connected! ✓', 'success', '👛'); }
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${msg}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 400);
+            }, 3500);
+        };
+
+        window.toggleMobileNav = function () {
+            document.getElementById('navLinks')?.classList.toggle('open');
+        };
+
+        window.markTask = function (n) {
+            if (completedTasks.has(n)) return;
+            completedTasks.add(n);
+            localStorage.setItem('sharp-tasks', JSON.stringify([...completedTasks]));
+            const el = document.getElementById(`fc${n}`);
+            if (!el) return;
+            el.textContent = '\u2713';
+            el.style.color = '#10b981';
+        };
+
+        window.claimSharp = function () {
+            if (completedTasks.size < 3) {
+                showToast('Complete 3+ tasks first!', 'error', '\u26a0');
+                return;
+            }
+            claimsCount += 1;
+            localStorage.setItem('sharp-claims', String(claimsCount));
+            document.getElementById('claimsCount').textContent = `${claimsCount} / 10,000`;
+            document.getElementById('claimsBar').style.width = `${Math.min(claimsCount / 100, 100)}%`;
+            showToast('$Sharp claimed! Processing on Solana', 'success', '\u2713');
+        };
+
+        window.openWalletModal = function () {
+            document.getElementById('walletModal').classList.add('open');
+        };
+
+        window.closeWallet = function () {
+            document.getElementById('walletModal').classList.remove('open');
+        };
+
+        window.connectWallet = function (name) {
+            closeWallet();
+            markTask(2);
+            showToast(`${name} connected!`, 'success', '\u2713');
+        };
+
         window.tweetBotLink = function () {
-            window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent('Just built my AI bot with Sharp AI! 🤖 #SharpAI $Sharp'), '_blank');
+            const text = encodeURIComponent('Just built my AI bot with Sharp AI! #SharpAI $Sharp');
+            window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank', 'noopener');
             markTask(5);
-        }
+        };
+
+        window.addEventListener('scroll', updateNavOnScroll, { passive: true });
+        updateNavOnScroll();
+        syncUI();
     </script>
 </body>
 

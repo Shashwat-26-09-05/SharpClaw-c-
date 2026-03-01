@@ -93,7 +93,21 @@ app.use((req, res, next) => {
 // ── Serve Frontend Static Files ───────────────────────────────────────────────
 // Serves index.html, style.css, app.js from the parent aifredo-clone/ folder
 const FRONTEND_DIR = path.join(__dirname, '..');
-app.use(express.static(FRONTEND_DIR, { index: 'index.html' }));
+app.use(express.static(FRONTEND_DIR, {
+    index: 'index.html',
+    etag: true,
+    lastModified: true,
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+            return;
+        }
+
+        if (/\.(css|js|mjs|json|map|txt|xml|ico|svg|png|jpg|jpeg|webp|avif|gif|woff2?|ttf|otf)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+        }
+    }
+}));
 
 // Rate limiting — prevent abuse
 const chatLimiter = rateLimit({
