@@ -47,43 +47,11 @@ describe("telegram-handler unit tests", () => {
     expect(botInstances[0].deleteWebHook).toHaveBeenCalledTimes(1);
   });
 
-  test("startTelegramBot sends welcome to unique update chat IDs", async () => {
+  test("startTelegramBot does not send unsolicited startup messages", async () => {
     const aiCb = jest.fn().mockResolvedValue("ok");
-    const updates = [
-      { message: { chat: { id: 11 } } },
-      { message: { chat: { id: 12 } } },
-      { message: { chat: { id: 11 } } },
-    ];
-
-    mockTelegramBot.mockImplementationOnce((token, options) => {
-      const handlers = {};
-      const bot = {
-        token,
-        options,
-        handlers,
-        deleteWebHook: jest.fn().mockResolvedValue(true),
-        getUpdates: jest.fn().mockResolvedValue(updates),
-        sendMessage: jest.fn().mockResolvedValue({ ok: true }),
-        sendChatAction: jest.fn().mockResolvedValue(true),
-        getMe: jest.fn().mockResolvedValue({ username: "sharp_test_bot" }),
-        stopPolling: jest.fn().mockResolvedValue(true),
-        on: jest.fn((event, cb) => {
-          handlers[event] = cb;
-        }),
-      };
-      botInstances.push(bot);
-      return bot;
-    });
 
     await telegramHandler.startTelegramBot("bot-welcome", "123:token", aiCb);
-    expect(botInstances[0].sendMessage).toHaveBeenCalledWith(
-      11,
-      "i am active sir ....",
-    );
-    expect(botInstances[0].sendMessage).toHaveBeenCalledWith(
-      12,
-      "i am active sir ....",
-    );
+    expect(botInstances[0].sendMessage).not.toHaveBeenCalled();
   });
 
   test("message handler processes /start command", async () => {
@@ -92,7 +60,11 @@ describe("telegram-handler unit tests", () => {
     const bot = botInstances[0];
 
     await bot.handlers.message({ chat: { id: 22 }, text: "/start" });
-    expect(bot.sendMessage).toHaveBeenCalledWith(22, "i am active sir ....");
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      22,
+      "Hi! I am online and ready to help. Send me your question.",
+      expect.any(Object),
+    );
     expect(aiCb).not.toHaveBeenCalled();
   });
 
@@ -105,7 +77,29 @@ describe("telegram-handler unit tests", () => {
 
     expect(aiCb).toHaveBeenCalledWith("hello", "tg-99");
     expect(bot.sendChatAction).toHaveBeenCalledWith(99, "typing");
-    expect(bot.sendMessage).toHaveBeenCalledWith(99, "computed answer");
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      99,
+      "computed answer",
+      expect.any(Object),
+    );
+  });
+
+  test("message handler normalizes markdown to telegram-friendly plain text", async () => {
+    const aiCb = jest
+      .fn()
+      .mockResolvedValue(
+        "I can help with:\n\n* **Checking balance**\n* **Downloading invoices**\nSee [Billing](https://example.com/billing)",
+      );
+    await telegramHandler.startTelegramBot("bot-md", "123:token", aiCb);
+    const bot = botInstances[0];
+
+    await bot.handlers.message({ chat: { id: 101 }, text: "help" });
+
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      101,
+      "I can help with:\n\n- Checking balance\n- Downloading invoices\nSee Billing (https://example.com/billing)",
+      expect.any(Object),
+    );
   });
 
   test("message handler sends fallback for empty AI response", async () => {
@@ -118,6 +112,7 @@ describe("telegram-handler unit tests", () => {
     expect(bot.sendMessage).toHaveBeenCalledWith(
       77,
       "Sorry, my AI brain returned an empty response.",
+      expect.any(Object),
     );
   });
 
@@ -133,6 +128,7 @@ describe("telegram-handler unit tests", () => {
       expect.stringContaining(
         "Sorry, I encountered an error while processing your request: boom",
       ),
+      expect.any(Object),
     );
   });
 

@@ -1287,7 +1287,7 @@
                     color: var(--text);
                   "
                 >
-                  HuggingFace (Default)
+                  Llama 3
                 </div>
                 <div
                   id="currentModelProvider"
@@ -1297,7 +1297,7 @@
                     font-weight: 600;
                   "
                 >
-                  Open-Source AI
+                  Groq/Meta
                 </div>
               </div>
               <button
@@ -1797,7 +1797,7 @@
       // ── State ──────────────────────────────────────────────────────────
       let currentStep = 1;
       let selectedEmoji = "🤖";
-      let selectedModel = "HuggingFace";
+      let selectedModel = "Llama 3";
       let responseLen = "medium";
       let creativityVal = 50;
       let advSettingsConfigured = false;
@@ -1912,275 +1912,114 @@
         },
       ];
 
-      const ALL_MODELS = [
-        {
-          id: "huggingface",
-          name: "HuggingFace (Default)",
-          provider: "HuggingFace",
-          icon: "🤗",
-          color: "#FFD21E",
-          free: true,
-        },
+      let ALL_MODELS = [
         {
           id: "gpt-4o",
           name: "GPT-4o",
           provider: "OpenAI",
-          icon: "🟢",
+          icon: "\u{1F7E2}",
           color: "#10a37f",
         },
         {
-          id: "gpt-4-turbo",
-          name: "GPT-4 Turbo",
-          provider: "OpenAI",
-          icon: "🟢",
-          color: "#10a37f",
-        },
-        {
-          id: "gpt-3.5-turbo",
-          name: "GPT-3.5 Turbo",
-          provider: "OpenAI",
-          icon: "🟢",
-          color: "#10a37f",
-        },
-        {
-          id: "o1-preview",
-          name: "O1 Preview",
-          provider: "OpenAI",
-          icon: "🟢",
-          color: "#10a37f",
-        },
-        {
-          id: "o1-mini",
-          name: "O1 Mini",
-          provider: "OpenAI",
-          icon: "🟢",
-          color: "#10a37f",
-        },
-        {
-          id: "claude-3.5-sonnet",
-          name: "Claude 3.5 Sonnet",
+          id: "claude-3.5",
+          name: "Claude 3.5",
           provider: "Anthropic",
-          icon: "🟠",
+          icon: "\u{1F7E0}",
           color: "#d97706",
         },
         {
-          id: "claude-3-opus",
-          name: "Claude 3 Opus",
-          provider: "Anthropic",
-          icon: "🟠",
-          color: "#d97706",
-        },
-        {
-          id: "claude-3-haiku",
-          name: "Claude 3 Haiku",
-          provider: "Anthropic",
-          icon: "🟠",
-          color: "#d97706",
-        },
-        {
-          id: "gemini-2.0-flash",
-          name: "Gemini 2.0 Flash",
+          id: "gemini-2.0",
+          name: "Gemini 2.0",
           provider: "Google",
-          icon: "🔵",
+          icon: "\u{1F535}",
           color: "#2563eb",
         },
         {
-          id: "gemini-1.5-pro",
-          name: "Gemini 1.5 Pro",
-          provider: "Google",
-          icon: "🔵",
-          color: "#2563eb",
-        },
-        {
-          id: "gemini-1.5-flash",
-          name: "Gemini 1.5 Flash",
-          provider: "Google",
-          icon: "🔵",
-          color: "#2563eb",
-        },
-        {
-          id: "llama-3.1-405b",
-          name: "Llama 3.1 405B",
-          provider: "Meta",
-          icon: "🟣",
+          id: "llama-3",
+          name: "Llama 3",
+          provider: "Groq/Meta",
+          icon: "\u{1F7E3}",
           color: "#7c3aed",
+          free: true,
         },
         {
-          id: "llama-3.1-70b",
-          name: "Llama 3.1 70B",
-          provider: "Meta",
-          icon: "🟣",
-          color: "#7c3aed",
-        },
-        {
-          id: "llama-3.1-8b",
-          name: "Llama 3.1 8B",
-          provider: "Meta",
-          icon: "🟣",
-          color: "#7c3aed",
-        },
-        {
-          id: "mistral-large",
-          name: "Mistral Large",
-          provider: "Mistral AI",
-          icon: "🔶",
-          color: "#ea580c",
-        },
-        {
-          id: "mistral-medium",
-          name: "Mistral Medium",
-          provider: "Mistral AI",
-          icon: "🔶",
-          color: "#ea580c",
-        },
-        {
-          id: "mistral-small",
-          name: "Mistral Small",
-          provider: "Mistral AI",
-          icon: "🔶",
-          color: "#ea580c",
-        },
-        {
-          id: "mixtral-8x7b",
-          name: "Mixtral 8x7B",
-          provider: "Mistral AI",
-          icon: "🔶",
-          color: "#ea580c",
-        },
-        {
-          id: "codestral",
-          name: "Codestral",
-          provider: "Mistral AI",
-          icon: "🔶",
-          color: "#ea580c",
-        },
-        {
-          id: "command-r-plus",
-          name: "Command R+",
-          provider: "Cohere",
-          icon: "🟤",
-          color: "#78350f",
-        },
-        {
-          id: "command-r",
-          name: "Command R",
-          provider: "Cohere",
-          icon: "🟤",
-          color: "#78350f",
-        },
-        {
-          id: "deepseek-v3",
-          name: "DeepSeek V3",
-          provider: "DeepSeek",
-          icon: "🔷",
-          color: "#0284c7",
-        },
-        {
-          id: "deepseek-coder",
-          name: "DeepSeek Coder",
-          provider: "DeepSeek",
-          icon: "🔷",
-          color: "#0284c7",
-        },
-        {
-          id: "qwen-2.5-72b",
-          name: "Qwen 2.5 72B",
-          provider: "Alibaba",
-          icon: "🟡",
-          color: "#ca8a04",
-        },
-        {
-          id: "qwen-2.5-coder",
-          name: "Qwen 2.5 Coder",
-          provider: "Alibaba",
-          icon: "🟡",
-          color: "#ca8a04",
-        },
-        {
-          id: "yi-large",
-          name: "Yi Large",
-          provider: "01.AI",
-          icon: "⚪",
-          color: "#a1a1aa",
-        },
-        {
-          id: "phi-3-medium",
-          name: "Phi 3 Medium",
-          provider: "Microsoft",
-          icon: "🟦",
-          color: "#0078d4",
-        },
-        {
-          id: "phi-3-mini",
-          name: "Phi 3 Mini",
-          provider: "Microsoft",
-          icon: "🟦",
-          color: "#0078d4",
-        },
-        {
-          id: "dbrx-instruct",
-          name: "DBRX Instruct",
-          provider: "Databricks",
-          icon: "🟥",
-          color: "#dc2626",
-        },
-        {
-          id: "falcon-180b",
-          name: "Falcon 180B",
-          provider: "TII",
-          icon: "🦅",
-          color: "#4338ca",
-        },
-        {
-          id: "nous-hermes-2",
-          name: "Nous Hermes 2",
-          provider: "Nous Research",
-          icon: "🏛️",
-          color: "#6366f1",
-        },
-        {
-          id: "solar-10.7b",
-          name: "Solar 10.7B",
-          provider: "Upstage",
-          icon: "☀️",
-          color: "#f59e0b",
-        },
-        {
-          id: "gemma-2-27b",
-          name: "Gemma 2 27B",
-          provider: "Google",
-          icon: "🔵",
-          color: "#2563eb",
-        },
-        {
-          id: "jamba-1.5",
-          name: "Jamba 1.5",
-          provider: "AI21 Labs",
-          icon: "🟩",
-          color: "#16a34a",
-        },
-        {
-          id: "claude-2.1",
-          name: "Claude 2.1",
-          provider: "Anthropic",
-          icon: "🟠",
-          color: "#d97706",
-        },
-        {
-          id: "grok-2",
-          name: "Grok 2",
-          provider: "xAI",
-          icon: "⚡",
-          color: "#f97316",
-        },
-        {
-          id: "perplexity-sonar",
-          name: "Perplexity Sonar",
-          provider: "Perplexity",
-          icon: "🌐",
-          color: "#06b6d4",
+          id: "huggingface",
+          name: "HuggingFace",
+          provider: "HuggingFace",
+          icon: "\u{1F916}",
+          color: "#eab308",
+          free: true,
         },
       ];
+
+      function modelIconFromProvider(providerName) {
+        const p = (providerName || "").toLowerCase();
+        if (p.includes("openai")) return "\u{1F7E2}";
+        if (p.includes("anthropic")) return "\u{1F7E0}";
+        if (p.includes("google")) return "\u{1F535}";
+        if (p.includes("groq") || p.includes("meta")) return "\u{1F7E3}";
+        if (p.includes("huggingface")) return "\u{1F916}";
+        return "\u{1F916}";
+      }
+
+      function normalizeModelLabel(raw) {
+        const model = String(raw || "").trim();
+        const norm = model.toLowerCase().replace(/\s+/g, " ");
+        if (
+          norm.includes("gemini 1.5") ||
+          norm.includes("gemini-1.5") ||
+          norm.includes("gemini 1.5 pro") ||
+          norm.includes("gemini 1.5 flash")
+        ) {
+          return "Gemini 2.0";
+        }
+        return model || "Llama 3";
+      }
+
+      function modelColorFromGradient(gradient) {
+        const match = String(gradient || "").match(/#[0-9a-fA-F]{3,8}/);
+        return match ? match[0] : "#7c3aed";
+      }
+
+      async function syncModelsFromServer() {
+        const apiUrl =
+          window.location.protocol === "file:"
+            ? "http://localhost:3001/api/models"
+            : "/api/models";
+
+        try {
+          const res = await fetch(apiUrl);
+          if (!res.ok) return;
+          const payload = await res.json();
+          const serverModels = Array.isArray(payload.models)
+            ? payload.models
+            : [];
+          if (!serverModels.length) return;
+
+          const availableModels = serverModels.filter((m) => m.available);
+          const source = availableModels.length
+            ? availableModels
+            : serverModels;
+
+          ALL_MODELS = source.map((m, idx) => ({
+            id: String(m.key || m.id || `model-${idx + 1}`)
+              .toLowerCase()
+              .replace(/\s+/g, "-"),
+            name: m.id || m.name || `Model ${idx + 1}`,
+            provider: m.provider || "AI",
+            icon: modelIconFromProvider(m.provider),
+            color: modelColorFromGradient(m.gradient),
+            free: String(m.tier || "").toLowerCase() === "free",
+          }));
+
+          selectedModel = normalizeModelLabel(selectedModel);
+          if (!ALL_MODELS.some((x) => x.name === selectedModel)) {
+            selectedModel = ALL_MODELS[0].name;
+          }
+        } catch (err) {
+          console.warn("[Builder] Failed to sync /api/models:", err?.message);
+        }
+      }
 
       // Helper: get/set API keys in localStorage
       function getStoredApiKey(modelId) {
@@ -2303,7 +2142,7 @@
             document.getElementById("advCreativityLabel").textContent =
               creativityVal;
             selectedEmoji = bot.emoji || "🤖";
-            selectedModel = bot.model || "HuggingFace (Default)";
+            selectedModel = normalizeModelLabel(bot.model || "Llama 3");
             responseLen = bot.responseLen || "medium";
             if (creativityVal !== 50 || responseLen !== "medium") {
               advSettingsConfigured = true;
@@ -2332,7 +2171,7 @@
               ""
             ).replace("{botName}", finalName);
             selectedEmoji = t.emoji;
-            selectedModel = t.model || "HuggingFace (Default)";
+            selectedModel = normalizeModelLabel(t.model || "Llama 3");
 
             if (t.refUrl) {
               kbUrls.push(t.refUrl);
@@ -2362,6 +2201,7 @@
 
         renderEmojiGrid();
         renderBehaviorPresets();
+        await syncModelsFromServer();
         setLen(responseLen);
         syncAdvLenUI(responseLen);
         updateModelCard();
@@ -2547,7 +2387,7 @@
           showToast("Model set to " + selectedModel, "success", "🚀");
         },
         resetToDefault() {
-          selectedModel = "HuggingFace (Default)";
+          selectedModel = "Llama 3";
           pendingModelPick = selectedModel;
           updateModelCard();
           closeModelPicker();

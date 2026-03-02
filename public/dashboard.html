@@ -1157,7 +1157,7 @@
                         <div class="bot-emoji-frame">${b.emoji || "🤖"}</div>
                         <div class="bot-info">
                             <div class="bot-name">${escHtml(b.name)}</div>
-                            <div class="bot-model-tag">${b.model || "Gemini 2.0 Pro"}</div>
+                            <div class="bot-model-tag">${normalizeModelLabel(b.model)}</div>
                         </div>
                         <span class="status-pill ${statusClass}">${statusLabel}</span>
                     </div>
@@ -1175,6 +1175,20 @@
           })
           .join("");
       };
+
+      function normalizeModelLabel(raw) {
+        const model = String(raw || "").trim();
+        const norm = model.toLowerCase().replace(/\s+/g, " ");
+        if (
+          norm.includes("gemini 1.5") ||
+          norm.includes("gemini-1.5") ||
+          norm.includes("gemini 1.5 pro") ||
+          norm.includes("gemini 1.5 flash")
+        ) {
+          return "Gemini 2.0";
+        }
+        return model || "Gemini 2.0";
+      }
 
       function escHtml(s) {
         return String(s || "")
@@ -1197,7 +1211,7 @@
         document.getElementById("detailName").textContent = b.name;
         document.getElementById("detailEmoji").textContent = b.emoji || "🤖";
         document.getElementById("detailModel").textContent =
-          b.model || "Gemini 2.0 Pro";
+          normalizeModelLabel(b.model);
         document.getElementById("detailDesc").textContent =
           b.desc || "No description provided.";
         document.getElementById("detailPrompt").textContent =

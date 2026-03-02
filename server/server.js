@@ -30,6 +30,8 @@ const rateLimit = require("express-rate-limit");
 // ── AI SDK Imports ────────────────────────────────────────────────────────────
 
 let openaiClient, anthropicClient, googleClient, groqClient;
+const huggingFaceApiKey =
+  process.env.HUGGINGFACE_API_KEY || process.env.HF_API_KEY || "";
 const WhatsApp = require("./whatsapp-handler");
 
 try {
@@ -82,6 +84,10 @@ try {
   }
 } catch (e) {
   console.warn("⚠️  Groq SDK not loaded:", e.message);
+}
+
+if (huggingFaceApiKey) {
+  console.log("HuggingFace inference enabled");
 }
 
 // ── App Setup ─────────────────────────────────────────────────────────────────
@@ -221,98 +227,418 @@ if (typeof sessionCleanupTimer.unref === "function") {
 
 const MODEL_ROUTES = {
   // OpenAI
-  "gpt-4o": { provider: "openai", model: "gpt-4o" },
-  "gpt-4": { provider: "openai", model: "gpt-4-turbo" },
-  "gpt-3.5": { provider: "openai", model: "gpt-3.5-turbo" },
+  "gpt-4o": {
+    provider: "openai",
+    model: process.env.OPENAI_MODEL_PRIMARY || "gpt-4o",
+  },
+  "gpt-4": {
+    provider: "openai",
+    model: process.env.OPENAI_MODEL_FALLBACK || "gpt-4o-mini",
+  },
+  "gpt-3.5": {
+    provider: "openai",
+    model: process.env.OPENAI_MODEL_LEGACY || "gpt-4o-mini",
+  },
   // Anthropic
-  "claude-3.5": { provider: "anthropic", model: "claude-3-5-sonnet-20241022" },
-  "claude-3": { provider: "anthropic", model: "claude-3-haiku-20240307" },
+  "claude-3.5": {
+    provider: "anthropic",
+    model: process.env.ANTHROPIC_MODEL_PRIMARY || "claude-3-5-sonnet-20241022",
+  },
+  "claude-3": {
+    provider: "anthropic",
+    model: process.env.ANTHROPIC_MODEL_FALLBACK || "claude-3-haiku-20240307",
+  },
   // Google
-  "gemini-2.0": { provider: "google", model: "gemini-2.0-flash" },
-  "gemini-2.5": { provider: "google", model: "gemini-2.5-flash" },
-  "gemini-1.5": { provider: "google", model: "gemini-1.5-flash" },
+  "gemini-2.5": {
+    provider: "google",
+    model: process.env.GOOGLE_MODEL_PRIMARY || "gemini-2.5-flash",
+  },
+  "gemini-2.0": {
+    provider: "google",
+    model: process.env.GOOGLE_MODEL_FALLBACK || "gemini-2.0-flash",
+  },
+  "gemini-1.5": {
+    provider: "google",
+    model: process.env.GOOGLE_MODEL_LEGACY || "gemini-1.5-flash",
+  },
   "gemini-1.5-pro": { provider: "google", model: "gemini-1.5-pro" },
-  "gemini-pro": { provider: "google", model: "gemini-2.0-flash" }, // Default to 2.0-flash
+  "gemini-pro": {
+    provider: "google",
+    model: process.env.GOOGLE_MODEL_FALLBACK || "gemini-2.0-flash",
+  },
   // Groq (Llama)
-  "llama-3": { provider: "groq", model: "llama-3.3-70b-versatile" },
-  "llama-3-small": { provider: "groq", model: "llama-3.1-8b-instant" },
-  mixtral: { provider: "groq", model: "mixtral-8x7b-32768" },
+  "llama-3": {
+    provider: "groq",
+    model: process.env.GROQ_MODEL_PRIMARY || "llama-3.3-70b-versatile",
+  },
+  "llama-3-small": {
+    provider: "groq",
+    model: process.env.GROQ_MODEL_FALLBACK || "llama-3.1-8b-instant",
+  },
+  mixtral: {
+    provider: "groq",
+    model: process.env.GROQ_MODEL_LEGACY || "mixtral-8x7b-32768",
+  },
+  huggingface: {
+    provider: "huggingface",
+    model: process.env.HF_MODEL_PRIMARY || "mistralai/Mistral-7B-Instruct-v0.3",
+  },
 };
 
-function resolveModel(displayName) {
-  const name = (displayName || "").toLowerCase().replace(/\s+/g, "-");
+const PROVIDER_FALLBACK_KEYS = {
+  openai: ["gpt-4o", "gpt-4", "gpt-3.5"],
+  anthropic: ["claude-3.5", "claude-3"],
+  google: ["gemini-2.5", "gemini-2.0", "gemini-1.5"],
+  groq: ["llama-3", "llama-3-small", "mixtral"],
+  huggingface: ["huggingface"],
+};
 
-  // Helper to check if a provider is actually ready
-  const isReady = (p) => {
-    if (p === "openai") return !!openaiClient;
-    if (p === "anthropic") return !!anthropicClient;
-    if (p === "google") return !!googleClient;
-    if (p === "groq") return !!groqClient;
-    return false;
-  };
+const GLOBAL_FALLBACK_KEYS = [
+  "llama-3",
+  "gemini-2.0",
+  "gpt-4o",
+  "claude-3.5",
+  "huggingface",
+];
 
-  // 1. Direct match
-  if (MODEL_ROUTES[name] && isReady(MODEL_ROUTES[name].provider)) {
-    return MODEL_ROUTES[name];
-  }
+const MODEL_ALIASES = {
+  "gpt-4-turbo": "gpt-4",
+  "gpt-3.5-turbo": "gpt-3.5",
+  "gpt-35-turbo": "gpt-3.5",
+  "gpt-4o-mini": "gpt-4",
+  "o1-preview": "gpt-4o",
+  "o1-mini": "gpt-4o",
+  "claude-3.5-sonnet": "claude-3.5",
+  "claude-35-sonnet": "claude-3.5",
+  "claude-3-opus": "claude-3.5",
+  "claude-3-haiku": "claude-3",
+  "claude-2.1": "claude-3",
+  "gemini-2.0-flash": "gemini-2.0",
+  "gemini-2.5-flash": "gemini-2.5",
+  "gemini-1.5-flash": "gemini-1.5",
+  "gemini-15-flash": "gemini-1.5",
+  "gemini-15-pro": "gemini-1.5-pro",
+  "llama-3.1-405b": "llama-3",
+  "llama-3.1-70b": "llama-3",
+  "llama-3.1-8b": "llama-3-small",
+  "llama-3.3-70b": "llama-3",
+  "mixtral-8x7b": "mixtral",
+  "huggingface-default": "huggingface",
+  huggingface: "huggingface",
+  mistral: "mixtral",
+  "mistral-large": "mixtral",
+  "mistral-medium": "mixtral",
+  "mistral-small": "mixtral",
+  codestral: "mixtral",
+  "deepseek-v3": "llama-3",
+  "deepseek-coder": "llama-3-small",
+  "qwen-2.5-72b": "llama-3",
+  "qwen-2.5-coder": "llama-3-small",
+  "phi-3-mini": "llama-3-small",
+  "phi-3-medium": "llama-3",
+  "command-r": "claude-3",
+  "command-r-plus": "claude-3.5",
+  "dbrx-instruct": "mixtral",
+  "falcon-180b": "llama-3",
+  "nous-hermes-2": "llama-3",
+  "solar-10.7b": "llama-3-small",
+  "gemma-2-27b": "gemini-2.0",
+  "jamba-1.5": "gemini-2.0",
+  "grok-2": "llama-3",
+  "perplexity-sonar": "gemini-2.0",
+};
 
-  // 2. Specific case: "Gemini 1.5 Pro" -> "gemini-1.5-pro"
-  if (name.includes("gemini") && name.includes("pro") && isReady("google")) {
-    return MODEL_ROUTES["gemini-pro"];
-  }
-
-  // 3. Partial match
-  for (const [key, val] of Object.entries(MODEL_ROUTES)) {
-    if ((name.includes(key) || key.includes(name)) && isReady(val.provider)) {
-      return val;
-    }
-  }
-
-  // 4. Fallback priority
-  if (groqClient) return MODEL_ROUTES["llama-3"];
-  if (googleClient)
-    return MODEL_ROUTES["gemini-2.0"] || MODEL_ROUTES["gemini-1.5"];
-  if (openaiClient) return MODEL_ROUTES["gpt-4o"];
-  if (anthropicClient) return MODEL_ROUTES["claude-3.5"];
-
-  return null;
-}
-
-// ── Available Models List ─────────────────────────────────────────────────────
-
-const ALL_MODELS = [
+const MODEL_METADATA = [
   {
+    key: "gpt-4o",
     id: "GPT-4o",
     provider: "OpenAI",
     gradient: "linear-gradient(135deg,#6366f1,#8b5cf6)",
     tier: "Pro",
-    available: !!openaiClient,
+    aliases: ["gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo", "o1-preview"],
   },
   {
+    key: "claude-3.5",
     id: "Claude 3.5",
     provider: "Anthropic",
     gradient: "linear-gradient(135deg,#f59e0b,#f97316)",
     tier: "Pro",
-    available: !!anthropicClient,
+    aliases: ["claude-3.5-sonnet", "claude-3-opus", "claude-2.1"],
   },
   {
+    key: "gemini-2.0",
     id: "Gemini 2.0",
     provider: "Google",
     gradient: "linear-gradient(135deg,#10b981,#06b6d4)",
     tier: "New",
-    available: !!googleClient,
+    aliases: ["gemini-2.0-flash", "gemini-pro", "gemini-1.5-flash"],
   },
   {
+    key: "llama-3",
     id: "Llama 3",
     provider: "Groq/Meta",
     gradient: "linear-gradient(135deg,#ec4899,#8b5cf6)",
     tier: "Free",
-    available: !!groqClient,
+    aliases: ["llama-3.1-70b", "llama-3.1-8b", "mixtral-8x7b"],
+  },
+  {
+    key: "huggingface",
+    id: "HuggingFace",
+    provider: "HuggingFace",
+    gradient: "linear-gradient(135deg,#f59e0b,#eab308)",
+    tier: "Free",
+    aliases: ["huggingface-default", "hf-model"],
   },
 ];
 
+function isProviderReady(provider) {
+  if (provider === "openai") return !!openaiClient;
+  if (provider === "anthropic") return !!anthropicClient;
+  if (provider === "google") return !!googleClient;
+  if (provider === "groq") return !!groqClient;
+  if (provider === "huggingface") return !!huggingFaceApiKey;
+  return false;
+}
+
+function normalizeModelName(displayName) {
+  return String(displayName || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[ _]+/g, "-")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[^a-z0-9.-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function getRouteByKey(key) {
+  const route = MODEL_ROUTES[key];
+  if (!route) return null;
+  if (!isProviderReady(route.provider)) return null;
+  return { key, provider: route.provider, model: route.model };
+}
+
+function getProviderHints(normalizedName) {
+  const hints = [];
+  if (
+    normalizedName.includes("gpt") ||
+    normalizedName.includes("openai") ||
+    normalizedName.startsWith("o1")
+  ) {
+    hints.push(...PROVIDER_FALLBACK_KEYS.openai);
+  }
+  if (
+    normalizedName.includes("claude") ||
+    normalizedName.includes("anthropic")
+  ) {
+    hints.push(...PROVIDER_FALLBACK_KEYS.anthropic);
+  }
+  if (
+    normalizedName.includes("gemini") ||
+    normalizedName.includes("google") ||
+    normalizedName.includes("gemma")
+  ) {
+    hints.push(...PROVIDER_FALLBACK_KEYS.google);
+  }
+  if (
+    normalizedName.includes("llama") ||
+    normalizedName.includes("groq") ||
+    normalizedName.includes("mistral") ||
+    normalizedName.includes("mixtral")
+  ) {
+    hints.push(...PROVIDER_FALLBACK_KEYS.groq);
+  }
+  if (
+    normalizedName.includes("huggingface") ||
+    normalizedName.startsWith("hf")
+  ) {
+    hints.push(...PROVIDER_FALLBACK_KEYS.huggingface);
+  }
+  return hints;
+}
+
+function resolveModel(displayName) {
+  const normalizedName = normalizeModelName(displayName);
+  const rawName = String(displayName || "").trim();
+  const candidateKeys = [];
+
+  if (normalizedName) {
+    candidateKeys.push(normalizedName);
+    if (MODEL_ALIASES[normalizedName]) {
+      candidateKeys.push(MODEL_ALIASES[normalizedName]);
+    }
+    candidateKeys.push(...getProviderHints(normalizedName));
+
+    for (const key of Object.keys(MODEL_ROUTES)) {
+      if (normalizedName.includes(key) || key.includes(normalizedName)) {
+        candidateKeys.push(key);
+      }
+    }
+  }
+  if (rawName.includes("/") && huggingFaceApiKey) {
+    candidateKeys.push("huggingface");
+  }
+
+  candidateKeys.push(...GLOBAL_FALLBACK_KEYS);
+
+  const tried = new Set();
+  for (const key of candidateKeys) {
+    if (!key || tried.has(key)) continue;
+    tried.add(key);
+    const route = getRouteByKey(key);
+    if (route) return route;
+  }
+
+  return null;
+}
+
+function getFallbackRoute(primaryRoute) {
+  if (!primaryRoute) return resolveModel("");
+
+  const fallbackKeys = [
+    ...(PROVIDER_FALLBACK_KEYS[primaryRoute.provider] || []),
+    ...GLOBAL_FALLBACK_KEYS,
+  ];
+  const tried = new Set([primaryRoute.key]);
+
+  for (const key of fallbackKeys) {
+    if (!key || tried.has(key)) continue;
+    tried.add(key);
+    const route = getRouteByKey(key);
+    if (route) return route;
+  }
+
+  return null;
+}
+
+function isModelRetiredError(err) {
+  if (!err) return false;
+  if (err.status === 404) return true;
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("unknown model") ||
+    msg.includes("invalid model") ||
+    msg.includes("model not found") ||
+    msg.includes("does not exist") ||
+    msg.includes("is not supported") ||
+    msg.includes("is unavailable") ||
+    msg.includes("not available") ||
+    msg.includes("no longer available") ||
+    msg.includes("has been deprecated") ||
+    msg.includes("retired")
+  );
+}
+
+function getAllModelsMetadata() {
+  return MODEL_METADATA.map((m) => {
+    const route = MODEL_ROUTES[m.key];
+    return {
+      id: m.id,
+      key: m.key,
+      provider: m.provider,
+      gradient: m.gradient,
+      tier: m.tier,
+      aliases: m.aliases,
+      available: route ? isProviderReady(route.provider) : false,
+    };
+  });
+}
+
 // ── Health Check ──────────────────────────────────────────────────────────────
 
+function buildHuggingFacePrompt(
+  systemMsg,
+  historyMessages = [],
+  latestMessage = "",
+) {
+  const lines = [];
+  if (systemMsg) lines.push(`System: ${systemMsg}`);
+
+  for (const msg of historyMessages) {
+    if (!msg || !msg.content) continue;
+    const role = msg.role === "assistant" ? "Assistant" : "User";
+    lines.push(`${role}: ${msg.content}`);
+  }
+
+  if (latestMessage) lines.push(`User: ${latestMessage}`);
+  lines.push("Assistant:");
+  return lines.join("\n");
+}
+
+async function getHuggingFaceCompletion({
+  model,
+  systemMsg,
+  historyMessages = [],
+  latestMessage = "",
+  maxNewTokens = 1024,
+  temperature = 0.7,
+}) {
+  if (!huggingFaceApiKey) {
+    throw new Error(
+      "HuggingFace API key is missing. Set HUGGINGFACE_API_KEY or HF_API_KEY.",
+    );
+  }
+
+  const prompt = buildHuggingFacePrompt(
+    systemMsg,
+    historyMessages,
+    latestMessage,
+  );
+  const endpoint = `https://api-inference.huggingface.co/models/${encodeURIComponent(model)}`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${huggingFaceApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      inputs: prompt,
+      parameters: {
+        max_new_tokens: maxNewTokens,
+        temperature,
+        return_full_text: false,
+      },
+      options: {
+        wait_for_model: true,
+        use_cache: false,
+      },
+    }),
+  });
+
+  const raw = await response.text();
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      (data && (data.error || data.message)) ||
+      raw ||
+      `HuggingFace request failed with status ${response.status}`;
+    const err = new Error(String(detail));
+    err.status = response.status;
+    throw err;
+  }
+
+  if (Array.isArray(data) && data[0]?.generated_text) {
+    return String(data[0].generated_text).trim();
+  }
+  if (data?.generated_text) {
+    return String(data.generated_text).trim();
+  }
+  if (Array.isArray(data) && data[0]?.summary_text) {
+    return String(data[0].summary_text).trim();
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+
+  return String(raw || "").trim();
+}
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -322,8 +648,9 @@ app.get("/api/health", (req, res) => {
       anthropic: !!anthropicClient,
       google: !!googleClient,
       groq: !!groqClient,
+      huggingface: !!huggingFaceApiKey,
     },
-    models: ALL_MODELS,
+    models: getAllModelsMetadata(),
     sessionCount: sessions.size,
   });
 });
@@ -359,7 +686,11 @@ app.get("/api/config/firebase", (req, res) => {
 // ── Models Endpoint ───────────────────────────────────────────────────────────
 
 app.get("/api/models", (req, res) => {
-  res.json({ models: ALL_MODELS });
+  const models = getAllModelsMetadata();
+  res.json({
+    models,
+    availableModels: models.filter((m) => m.available),
+  });
 });
 
 // ── Session Endpoints ─────────────────────────────────────────────────────────
@@ -405,7 +736,7 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
 
   // Append user message to history
   session.messages.push({ role: "user", content: message });
-  session.model = modelName;
+  session.model = modelName || route.key || route.model;
 
   // ── Set up SSE headers ──────────────────────────────────────────────────────
   res.setHeader("Content-Type", "text/event-stream");
@@ -418,17 +749,26 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   res.write(`event: session\ndata: ${JSON.stringify({ sessionId: sid })}\n\n`);
 
   let fullResponse = "";
+  let streamedAnyTokens = false;
+  let activeRoute = route;
 
   const sendChunk = (text) => {
     fullResponse += text;
+    streamedAnyTokens = true;
     res.write(`event: chunk\ndata: ${JSON.stringify({ text })}\n\n`);
   };
 
-  const sendDone = () => {
+  const sendDone = (currentRoute) => {
     // Save AI response to session history
     session.messages.push({ role: "assistant", content: fullResponse });
     res.write(
-      `event: done\ndata: ${JSON.stringify({ sessionId: sid, model: route.model, provider: route.provider })}\n\n`,
+      `event: done\ndata: ${JSON.stringify({
+        sessionId: sid,
+        model: currentRoute.model,
+        provider: currentRoute.provider,
+        requestedModel: modelName || null,
+        resolvedModelKey: currentRoute.key,
+      })}\n\n`,
     );
     res.end();
   };
@@ -446,12 +786,12 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   // Build message history for context (last 20 messages)
   const historyMessages = session.messages.slice(-20);
 
-  try {
-    switch (route.provider) {
-      // ── OpenAI ────────────────────────────────────────────────────────────
+  const runStreamWithRoute = async (currentRoute) => {
+    switch (currentRoute.provider) {
+      // OpenAI
       case "openai": {
         const stream = await openaiClient.chat.completions.create({
-          model: route.model,
+          model: currentRoute.model,
           messages: [
             { role: "system", content: systemMsg },
             ...historyMessages,
@@ -464,18 +804,18 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
           const text = chunk.choices[0]?.delta?.content || "";
           if (text) sendChunk(text);
         }
-        sendDone();
-        break;
+        sendDone(currentRoute);
+        return;
       }
 
-      // ── Anthropic ─────────────────────────────────────────────────────────
+      // Anthropic
       case "anthropic": {
         const anthropicMessages = historyMessages.map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: m.content,
         }));
         const stream = anthropicClient.messages.stream({
-          model: route.model,
+          model: currentRoute.model,
           max_tokens: 2048,
           system: systemMsg,
           messages: anthropicMessages,
@@ -488,22 +828,21 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
             sendChunk(event.delta.text);
           }
         }
-        sendDone();
-        break;
+        sendDone(currentRoute);
+        return;
       }
 
-      // ── Google Gemini ─────────────────────────────────────────────────────
+      // Google Gemini
       case "google": {
         const genModel = googleClient.getGenerativeModel({
-          model: route.model,
+          model: currentRoute.model,
           systemInstruction: systemMsg
             ? { parts: [{ text: systemMsg }] }
             : undefined,
         });
 
-        // Build Gemini chat history (alternating user/model)
         const geminiHistory = [];
-        const msgs = historyMessages.slice(0, -1); // Exclude last (current) user msg
+        const msgs = historyMessages.slice(0, -1);
         for (const m of msgs) {
           geminiHistory.push({
             role: m.role === "assistant" ? "model" : "user",
@@ -537,25 +876,28 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
           }
         }
         if (!hasTokens) {
-          // Try to get response text if stream was blocked/empty but not errored
           try {
             const response = await result.response;
             const text = response.text();
-            if (text) sendChunk(text);
-            else sendError("Gemini returned an empty response.");
+            if (text) {
+              sendChunk(text);
+              sendDone(currentRoute);
+            } else {
+              sendError("Gemini returned an empty response.");
+            }
           } catch (e) {
             sendError(`Gemini error: ${e.message}`);
           }
           return;
         }
-        sendDone();
-        break;
+        sendDone(currentRoute);
+        return;
       }
 
-      // ── Groq (Llama / Mixtral) ────────────────────────────────────────────
+      // Groq (Llama / Mixtral)
       case "groq": {
         const stream = await groqClient.chat.completions.create({
-          model: route.model,
+          model: currentRoute.model,
           messages: [
             { role: "system", content: systemMsg },
             ...historyMessages,
@@ -568,15 +910,50 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
           const text = chunk.choices[0]?.delta?.content || "";
           if (text) sendChunk(text);
         }
-        sendDone();
-        break;
+        sendDone(currentRoute);
+        return;
+      }
+
+      // HuggingFace (non-streamed)
+      case "huggingface": {
+        const text = await getHuggingFaceCompletion({
+          model: currentRoute.model,
+          systemMsg,
+          historyMessages: historyMessages.slice(0, -1),
+          latestMessage: message,
+          maxNewTokens: 1024,
+          temperature: 0.7,
+        });
+        if (text) sendChunk(text);
+        sendDone(currentRoute);
+        return;
       }
 
       default:
         sendError("Unknown provider.");
     }
+  };
+
+  try {
+    await runStreamWithRoute(activeRoute);
   } catch (err) {
-    console.error(`[${route.provider}] Error:`, err.message);
+    if (!streamedAnyTokens && isModelRetiredError(err)) {
+      const fallbackRoute = getFallbackRoute(activeRoute);
+      if (fallbackRoute) {
+        console.warn(
+          `[Model Fallback] ${activeRoute.key || activeRoute.model} -> ${fallbackRoute.key || fallbackRoute.model}`,
+        );
+        activeRoute = fallbackRoute;
+        try {
+          await runStreamWithRoute(activeRoute);
+          return;
+        } catch (fallbackErr) {
+          err = fallbackErr;
+        }
+      }
+    }
+
+    console.error(`[${activeRoute.provider}] Error:`, err.message);
 
     if (err.status === 401 || err.code === "invalid_api_key") {
       sendError(
@@ -588,21 +965,21 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
       err.message?.includes("quota")
     ) {
       sendError(
-        `${route.provider.toUpperCase()} Rate Limit: You have reached the limit for this API key. Please wait or upgrade your plan.`,
+        `${activeRoute.provider.toUpperCase()} Rate Limit: You have reached the limit for this API key. Please wait or upgrade your plan.`,
       );
     } else if (err.status === 402) {
       sendError(
-        `${route.provider.toUpperCase()} Billing Error: Insufficient credits on this API key.`,
+        `${activeRoute.provider.toUpperCase()} Billing Error: Insufficient credits on this API key.`,
       );
     } else if (err.message?.includes("SAFETY")) {
       sendError("The response was blocked by content safety filters.");
     } else {
-      sendError(`${route.provider.toUpperCase()} error: ${err.message}`);
+      sendError(`${activeRoute.provider.toUpperCase()} error: ${err.message}`);
     }
   }
 });
 
-// ── Universal QR Generator ───────────────────────────────────────────────────
+// â”€â”€ Universal QR Generator â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app.get("/api/qr", async (req, res) => {
   const { data } = req.query;
   if (!data)
@@ -676,16 +1053,16 @@ async function getAIResponse(
   history = [],
   systemPrompt = "",
 ) {
-  const route = resolveModel(modelName);
+  let route = resolveModel(modelName);
   if (!route) return "AI provider not available.";
 
   const systemMsg = systemPrompt || "You are Sharp AI assistant.";
   const historyMsgs = history.slice(-10);
 
-  try {
-    if (route.provider === "openai") {
+  const completeWithRoute = async (currentRoute) => {
+    if (currentRoute.provider === "openai") {
       const completion = await openaiClient.chat.completions.create({
-        model: route.model,
+        model: currentRoute.model,
         messages: [
           { role: "system", content: systemMsg },
           ...historyMsgs,
@@ -693,9 +1070,32 @@ async function getAIResponse(
         ],
       });
       return completion.choices[0].message.content;
-    } else if (route.provider === "google") {
+    }
+
+    if (currentRoute.provider === "anthropic") {
+      const response = await anthropicClient.messages.create({
+        model: currentRoute.model,
+        system: systemMsg,
+        max_tokens: 2048,
+        messages: [
+          ...historyMsgs.map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content,
+          })),
+          { role: "user", content: message },
+        ],
+      });
+
+      const textParts = (response.content || [])
+        .filter((p) => p.type === "text")
+        .map((p) => p.text)
+        .filter(Boolean);
+      return textParts.join("\n");
+    }
+
+    if (currentRoute.provider === "google") {
       const genModel = googleClient.getGenerativeModel({
-        model: route.model,
+        model: currentRoute.model,
         systemInstruction: { parts: [{ text: systemMsg }] },
       });
       const chat = genModel.startChat({
@@ -706,9 +1106,11 @@ async function getAIResponse(
       });
       const result = await chat.sendMessage(message);
       return result.response.text();
-    } else if (route.provider === "groq") {
+    }
+
+    if (currentRoute.provider === "groq") {
       const completion = await groqClient.chat.completions.create({
-        model: route.model,
+        model: currentRoute.model,
         messages: [
           { role: "system", content: systemMsg },
           ...historyMsgs,
@@ -717,11 +1119,42 @@ async function getAIResponse(
       });
       return completion.choices[0].message.content;
     }
+
+    if (currentRoute.provider === "huggingface") {
+      return await getHuggingFaceCompletion({
+        model: currentRoute.model,
+        systemMsg,
+        historyMessages: historyMsgs,
+        latestMessage: message,
+        maxNewTokens: 1024,
+        temperature: 0.7,
+      });
+    }
+
+    return "Unsupported provider.";
+  };
+
+  try {
+    return await completeWithRoute(route);
   } catch (e) {
+    if (isModelRetiredError(e)) {
+      const fallbackRoute = getFallbackRoute(route);
+      if (fallbackRoute) {
+        try {
+          console.warn(
+            `[AI Helper Fallback] ${route.key || route.model} -> ${fallbackRoute.key || fallbackRoute.model}`,
+          );
+          route = fallbackRoute;
+          return await completeWithRoute(route);
+        } catch (fallbackErr) {
+          e = fallbackErr;
+        }
+      }
+    }
+
     console.error("[AI Helper Error]", e.message);
     return `Error: ${e.message}`;
   }
-  return "Unsupported provider.";
 }
 
 // ── Wallet Verification ───────────────────────────────────────────────────────
@@ -926,6 +1359,14 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
     return res.status(400).json({ error: "Invalid Telegram bot token format" });
   }
 
+  // Keep backend bot config aligned with frontend bot config during channel connect.
+  // This prevents default/fallback prompt usage after server restarts.
+  if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
+  if (model && String(model).trim())
+    bot.model = String(model).trim().slice(0, 120);
+  if (systemPrompt && String(systemPrompt).trim())
+    bot.systemPrompt = String(systemPrompt).trim().slice(0, 4000);
+
   // Deploy to telegram
   const telegramHandler = require("./telegram-handler");
   const result = await telegramHandler.startTelegramBot(
@@ -934,11 +1375,20 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
     async (text, senderId) => {
       const session = getSession(`${bot.id}-${senderId}`);
       session.messages.push({ role: "user", content: text });
+      const telegramPrompt = `${bot.systemPrompt || `You are ${bot.name}.`}
+
+Channel Context: Telegram chat.
+- Keep responses concise and mobile-friendly.
+- Use short bullets when listing steps.
+- Prefer practical next actions over generic capability descriptions.
+- Follow the bot's role and domain strictly; do not switch to a generic AI assistant persona.
+- Do not use Markdown/HTML syntax markers like **bold**, _italic_, # headings, or code fences.
+- Avoid long essays unless the user explicitly asks for detail.`;
       const response = await getAIResponse(
         text,
         bot.model,
         session.messages.slice(0, -1),
-        bot.systemPrompt || `You are ${bot.name}.`,
+        telegramPrompt,
       );
       session.messages.push({ role: "assistant", content: response });
       bot.messageCount = (bot.messageCount || 0) + 1;
@@ -1341,9 +1791,14 @@ function logStartupInfo(activePort) {
   console.log("Anthropic: " + (anthropicClient ? "ready" : "no key"));
   console.log("Google: " + (googleClient ? "ready" : "no key"));
   console.log("Groq: " + (groqClient ? "ready" : "no key"));
+  console.log("HuggingFace: " + (huggingFaceApiKey ? "ready" : "no key"));
 
   const anyReady =
-    openaiClient || anthropicClient || googleClient || groqClient;
+    openaiClient ||
+    anthropicClient ||
+    googleClient ||
+    groqClient ||
+    huggingFaceApiKey;
   if (!anyReady) {
     console.warn("No API keys configured.");
     console.warn(

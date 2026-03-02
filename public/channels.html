@@ -646,6 +646,20 @@
         }
       });
 
+      function normalizeModelLabel(raw) {
+        const model = String(raw || "").trim();
+        const norm = model.toLowerCase().replace(/\s+/g, " ");
+        if (
+          norm.includes("gemini 1.5") ||
+          norm.includes("gemini-1.5") ||
+          norm.includes("gemini 1.5 pro") ||
+          norm.includes("gemini 1.5 flash")
+        ) {
+          return "Gemini 2.0";
+        }
+        return model || "Unknown Model";
+      }
+
       function showBotStrip() {
         if (!bot) return;
         const strip = document.getElementById("botStrip");
@@ -656,7 +670,7 @@
           document.getElementById("botStripName").textContent =
             bot.name || "Bot";
           document.getElementById("botStripModel").textContent =
-            bot.model || "Unknown Model";
+            normalizeModelLabel(bot.model);
           document.getElementById("botStripEdit").href =
             "builder.html?id=" + bot.id;
         }
@@ -750,7 +764,14 @@
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ token: val }),
+              body: JSON.stringify({
+                token: val,
+                name: bot?.name || "Bot",
+                model: bot?.model || "Gemini 2.0",
+                systemPrompt:
+                  bot?.systemPrompt ||
+                  `You are ${bot?.name || "a helpful bot"}, a helpful AI assistant.`,
+              }),
             },
           );
           const data = await res.json();
