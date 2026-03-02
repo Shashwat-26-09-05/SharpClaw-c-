@@ -31,6 +31,46 @@ function isFirestorePermissionError(err) {
   );
 }
 
+function normalizeBotModelLabel(raw) {
+  const model = String(raw || "").trim();
+  const norm = model.toLowerCase().replace(/\s+/g, " ");
+
+  if (!norm) return "Llama 3";
+  if (
+    norm.includes("gemini 1.5") ||
+    norm.includes("gemini-1.5") ||
+    norm.includes("gemini 1.5 pro") ||
+    norm.includes("gemini 1.5 flash") ||
+    norm.includes("gemini-pro")
+  ) {
+    return "Gemini 2.0";
+  }
+  if (norm.includes("gemini 2.5") || norm.includes("gemini-2.5")) {
+    return "Gemini 2.5";
+  }
+  if (norm.includes("gemini 2.0") || norm.includes("gemini-2.0")) {
+    return "Gemini 2.0";
+  }
+  if (norm.includes("gpt-4o") || norm.includes("gpt 4o")) return "GPT-4o";
+  if (norm.includes("claude")) return "Claude 3.5";
+  if (norm.includes("llama") || norm.includes("mixtral")) return "Llama 3";
+  if (
+    norm.includes("huggingface") ||
+    norm.startsWith("hf") ||
+    model.includes("/")
+  ) {
+    return "HuggingFace";
+  }
+
+  return model;
+}
+
+function defaultPromptForBot({ name, cat }) {
+  const safeName = String(name || "this bot").trim() || "this bot";
+  const safeCat = String(cat || "support").trim() || "support";
+  return `You are an expert ${safeCat} assistant for ${safeName}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
+}
+
 // ─── Bot Store (Firestore) ───────────────────────────────────
 const BotStore = {
   async getAll() {
@@ -63,11 +103,34 @@ const BotStore = {
     if (!auth.currentUser) throw new Error("Not authenticated");
     const id = bot.id || crypto.randomUUID();
     const docRef = doc(db, "bots", id);
+    const name =
+      String(bot.name || "")
+        .trim()
+        .slice(0, 80) || "My Bot";
+    const cat =
+      String(bot.cat || "support")
+        .trim()
+        .slice(0, 40) || "support";
+    const systemPrompt = String(bot.systemPrompt || "").trim();
 
     // Ensure required fields
     const data = {
       ...bot,
       id,
+      name,
+      cat,
+      desc: String(bot.desc || "")
+        .trim()
+        .slice(0, 300),
+      model: normalizeBotModelLabel(bot.model),
+      systemPrompt: (systemPrompt || defaultPromptForBot({ name, cat })).slice(
+        0,
+        4000,
+      ),
+      responseLen: ["short", "medium", "long"].includes(bot.responseLen)
+        ? bot.responseLen
+        : "medium",
+      creativity: Math.min(100, Math.max(0, parseInt(bot.creativity) || 50)),
       userId: auth.currentUser.uid,
       updatedAt: Date.now(),
       createdAt: bot.createdAt || Date.now(),

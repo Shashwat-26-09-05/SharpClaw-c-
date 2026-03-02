@@ -660,6 +660,18 @@
         return model || "Unknown Model";
       }
 
+      function normalizeModelForRuntime(raw) {
+        const display = normalizeModelLabel(raw);
+        return display === "Unknown Model" ? "Llama 3" : display;
+      }
+
+      function buildFallbackPrompt(currentBot) {
+        const name =
+          String(currentBot?.name || "this bot").trim() || "this bot";
+        const cat = String(currentBot?.cat || "support").trim() || "support";
+        return `You are an expert ${cat} assistant for ${name}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
+      }
+
       function showBotStrip() {
         if (!bot) return;
         const strip = document.getElementById("botStrip");
@@ -767,10 +779,10 @@
               body: JSON.stringify({
                 token: val,
                 name: bot?.name || "Bot",
-                model: bot?.model || "Gemini 2.0",
+                model: normalizeModelForRuntime(bot?.model),
                 systemPrompt:
-                  bot?.systemPrompt ||
-                  `You are ${bot?.name || "a helpful bot"}, a helpful AI assistant.`,
+                  String(bot?.systemPrompt || "").trim() ||
+                  buildFallbackPrompt(bot),
               }),
             },
           );

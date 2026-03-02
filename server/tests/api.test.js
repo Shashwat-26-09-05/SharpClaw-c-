@@ -39,6 +39,42 @@ function uniqEmail(prefix = "user") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`;
 }
 
+const AI_PROVIDER_ENV_KEYS = [
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "GOOGLE_API_KEY",
+  "GROQ_API_KEY",
+  "HUGGINGFACE_API_KEY",
+  "HF_API_KEY",
+];
+
+function loadIsolatedServerWithoutProviders() {
+  const previous = {};
+  for (const key of AI_PROVIDER_ENV_KEYS) {
+    previous[key] = process.env[key];
+    delete process.env[key];
+  }
+
+  let isolatedServer = null;
+  jest.isolateModules(() => {
+    // Prevent server module from reloading keys from .env files in this isolated load.
+    jest.doMock("dotenv", () => ({
+      config: jest.fn(),
+    }));
+    isolatedServer = require("../server");
+  });
+
+  for (const key of AI_PROVIDER_ENV_KEYS) {
+    if (previous[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = previous[key];
+    }
+  }
+
+  return isolatedServer;
+}
+
 describe("Sharp AI API", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -108,9 +144,11 @@ describe("Sharp AI API", () => {
     });
 
     test("resolveModel returns null when no providers are initialized", () => {
-      expect(resolveModel("gpt-4o")).toBeNull();
-      expect(resolveModel("llama 3")).toBeNull();
-      expect(resolveModel("unknown-model")).toBeNull();
+      const { resolveModel: isolatedResolveModel } =
+        loadIsolatedServerWithoutProviders();
+      expect(isolatedResolveModel("gpt-4o")).toBeNull();
+      expect(isolatedResolveModel("llama 3")).toBeNull();
+      expect(isolatedResolveModel("unknown-model")).toBeNull();
     });
   });
 
@@ -158,7 +196,8 @@ describe("Sharp AI API", () => {
     });
 
     test("POST /api/chat returns provider-unavailable when no keys are configured", async () => {
-      const res = await request(app)
+      const { app: isolatedApp } = loadIsolatedServerWithoutProviders();
+      const res = await request(isolatedApp)
         .post("/api/chat")
         .send({ message: "hello", model: "gpt-4o" });
       expect(res.statusCode).toBe(503);
@@ -316,9 +355,21 @@ describe("Sharp AI API", () => {
       });
       expect(res.statusCode).toBe(201);
       expect(res.body.name).toBe("Test Bot");
+      expect(res.body.model).toBe("Llama 3");
+      expect(typeof res.body.systemPrompt).toBe("string");
+      expect(res.body.systemPrompt.length).toBeGreaterThan(0);
       expect(res.body.creativity).toBe(100);
       expect(res.body.responseLen).toBe("medium");
       botId = res.body.id;
+    });
+
+    test("POST /api/bots normalizes legacy model names", async () => {
+      const res = await request(app).post("/api/bots").send({
+        name: "Legacy Gemini Bot",
+        model: "Gemini 1.5",
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.body.model).toBe("Gemini 2.0");
     });
 
     test("GET /api/bots lists bots", async () => {
@@ -367,6 +418,30 @@ describe("Sharp AI API", () => {
       expect(res.body.connected).toBe(true);
       expect(res.body.botUrl).toContain("https://t.me/sharp_test_bot");
       expect(telegramHandler.startTelegramBot).toHaveBeenCalledTimes(1);
+    });
+
+    test("POST /api/bots/:id/channels/telegram normalizes payload model and prompt", async () => {
+      telegramHandler.startTelegramBot.mockResolvedValue({
+        success: true,
+        username: "sharp_test_bot",
+      });
+
+      const syntheticBotId = "synthetic-bot-normalize";
+      const connect = await request(app)
+        .post(`/api/bots/${syntheticBotId}/channels/telegram`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          name: "Billing Template Bot",
+          model: "Gemini 1.5",
+          systemPrompt: "   ",
+        });
+
+      expect(connect.statusCode).toBe(200);
+      const getBot = await request(app).get(`/api/bots/${syntheticBotId}`);
+      expect(getBot.statusCode).toBe(200);
+      expect(getBot.body.model).toBe("Gemini 2.0");
+      expect(typeof getBot.body.systemPrompt).toBe("string");
+      expect(getBot.body.systemPrompt.length).toBeGreaterThan(0);
     });
 
     test("POST /api/bots/:id/channels/telegram returns 500 if deployment fails", async () => {

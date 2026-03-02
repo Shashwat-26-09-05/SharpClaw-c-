@@ -1241,6 +1241,53 @@ app.post("/api/image", async (req, res) => {
 // In-memory bot store (keyed by botId per sessionId/user)
 const botsStore = new Map(); // botId → botObject
 
+function normalizeBotModelLabel(raw) {
+  const input = String(raw || "").trim();
+  const norm = normalizeModelName(input);
+
+  if (!norm) return "Llama 3";
+  if (
+    norm.includes("gemini-1.5") ||
+    norm === "gemini-pro" ||
+    norm === "gemini-15-pro" ||
+    norm === "gemini-15-flash"
+  ) {
+    return "Gemini 2.0";
+  }
+  if (norm.includes("gemini-2.5")) return "Gemini 2.5";
+  if (norm.includes("gemini-2.0")) return "Gemini 2.0";
+  if (norm.includes("gpt")) return "GPT-4o";
+  if (norm.includes("claude")) return "Claude 3.5";
+  if (
+    norm.includes("llama") ||
+    norm.includes("mixtral") ||
+    norm.includes("mistral")
+  ) {
+    return "Llama 3";
+  }
+  if (
+    norm.includes("huggingface") ||
+    norm.startsWith("hf") ||
+    input.includes("/")
+  ) {
+    return "HuggingFace";
+  }
+
+  return input;
+}
+
+function buildDefaultBotSystemPrompt(name, category) {
+  const safeName = String(name || "this bot").trim() || "this bot";
+  const safeCategory = String(category || "support").trim() || "support";
+  return `You are an expert ${safeCategory} assistant for ${safeName}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
+}
+
+function sanitizeBotSystemPrompt(prompt, name, category) {
+  const trimmed = String(prompt || "").trim();
+  if (trimmed) return trimmed.slice(0, 4000);
+  return buildDefaultBotSystemPrompt(name, category).slice(0, 4000);
+}
+
 function getBotOrFail(req, res) {
   const bot = botsStore.get(req.params.id);
   if (!bot) {
@@ -1279,8 +1326,8 @@ app.post("/api/bots", (req, res) => {
     emoji: emoji || "🤖",
     desc: (desc || "").slice(0, 300),
     cat: cat || "other",
-    model: model || "Llama 3",
-    systemPrompt: (systemPrompt || "").slice(0, 4000),
+    model: normalizeBotModelLabel(model || "Llama 3"),
+    systemPrompt: sanitizeBotSystemPrompt(systemPrompt, name, cat),
     creativity: Math.min(100, Math.max(0, parseInt(creativity) || 50)),
     responseLen: ["short", "medium", "long"].includes(responseLen)
       ? responseLen
@@ -1306,20 +1353,51 @@ app.get("/api/bots/:id", (req, res) => {
 app.put("/api/bots/:id", (req, res) => {
   const bot = getBotOrFail(req, res);
   if (!bot) return;
-  const allowed = [
-    "name",
-    "emoji",
-    "desc",
-    "cat",
-    "model",
-    "systemPrompt",
-    "creativity",
-    "responseLen",
-    "active",
-  ];
-  allowed.forEach((k) => {
-    if (req.body[k] !== undefined) bot[k] = req.body[k];
-  });
+  if (req.body.name !== undefined) {
+    bot.name =
+      String(req.body.name || "")
+        .trim()
+        .slice(0, 80) || bot.name;
+  }
+  if (req.body.emoji !== undefined) {
+    bot.emoji = String(req.body.emoji || "").slice(0, 10) || "🤖";
+  }
+  if (req.body.desc !== undefined) {
+    bot.desc = String(req.body.desc || "").slice(0, 300);
+  }
+  if (req.body.cat !== undefined) {
+    bot.cat =
+      String(req.body.cat || "")
+        .trim()
+        .slice(0, 40) || "other";
+  }
+  if (req.body.model !== undefined) {
+    bot.model = normalizeBotModelLabel(req.body.model);
+  }
+  if (req.body.systemPrompt !== undefined) {
+    bot.systemPrompt = sanitizeBotSystemPrompt(
+      req.body.systemPrompt,
+      bot.name,
+      bot.cat,
+    );
+  }
+  if (req.body.creativity !== undefined) {
+    bot.creativity = Math.min(
+      100,
+      Math.max(0, parseInt(req.body.creativity) || 50),
+    );
+  }
+  if (req.body.responseLen !== undefined) {
+    bot.responseLen = ["short", "medium", "long"].includes(req.body.responseLen)
+      ? req.body.responseLen
+      : "medium";
+  }
+  if (req.body.active !== undefined) {
+    bot.active =
+      typeof req.body.active === "boolean"
+        ? req.body.active
+        : String(req.body.active).toLowerCase() === "true";
+  }
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
   res.json(bot);
@@ -1343,9 +1421,13 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
   if (!bot) {
     bot = {
       id: req.params.id,
-      name: name || "Bot",
-      model: model || "Llama 3",
-      systemPrompt: systemPrompt || "You are a helpful AI assistant.",
+      name: (name && String(name).trim().slice(0, 80)) || "Bot",
+      model: normalizeBotModelLabel(model || "Llama 3"),
+      systemPrompt: sanitizeBotSystemPrompt(
+        systemPrompt,
+        name || "Bot",
+        "support",
+      ),
       channels: {},
       messageCount: 0,
       active: true,
@@ -1362,10 +1444,13 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
   // Keep backend bot config aligned with frontend bot config during channel connect.
   // This prevents default/fallback prompt usage after server restarts.
   if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
-  if (model && String(model).trim())
-    bot.model = String(model).trim().slice(0, 120);
-  if (systemPrompt && String(systemPrompt).trim())
-    bot.systemPrompt = String(systemPrompt).trim().slice(0, 4000);
+  if (model && String(model).trim()) bot.model = normalizeBotModelLabel(model);
+  if (systemPrompt !== undefined)
+    bot.systemPrompt = sanitizeBotSystemPrompt(
+      systemPrompt,
+      bot.name,
+      bot.cat || "support",
+    );
 
   // Deploy to telegram
   const telegramHandler = require("./telegram-handler");
@@ -1525,7 +1610,7 @@ app.get("/api/marketplace", (req, res) => {
       name: "Language Teacher",
       emoji: "🌍",
       category: "education",
-      model: "Gemini 1.5",
+      model: "Gemini 2.0",
       installs: 7400,
       price: 0,
       description: "Teaches vocabulary, grammar, and conversation practice.",
@@ -1585,7 +1670,7 @@ app.get("/api/marketplace", (req, res) => {
       name: "Crypto Analyst",
       emoji: "📊",
       category: "finance",
-      model: "Gemini 1.5",
+      model: "Gemini 2.0",
       installs: 6700,
       price: 0,
       description: "Explains crypto concepts, analyzes market trends.",

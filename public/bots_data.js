@@ -120,13 +120,15 @@ const emojis = {
 
 for (let c of categories) {
   for (let i = 0; i < 10; i++) {
+    const templateOrdinal = idCount;
     bots.push({
       id: "t" + idCount++,
       name: descriptors[c][i],
       emoji: emojis[c][i],
       category: c,
-      model: models[Math.floor(Math.random() * models.length)],
-      installs: Math.floor(Math.random() * 25000) + 1000,
+      // Deterministic model/install assignment keeps template config stable across pages.
+      model: models[(templateOrdinal - 1) % models.length],
+      installs: 1000 + templateOrdinal * 317,
       price: 0,
       description: `A specialized ${c} bot focusing on ${descriptors[c][i].toLowerCase()} tasks.`,
       system: `You are an expert ${descriptors[c][i]} AI. Be exceptionally helpful and accurate in the ${c} domain. Your working style is defined by your deep knowledge of ${c} workflows, offering actionable steps, clear answer descriptions, and providing reference links when appropriate.`,
