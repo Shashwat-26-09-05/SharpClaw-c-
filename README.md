@@ -83,7 +83,7 @@ All values below go into root `.env`.
 4. Copy the key and set:
 
 ```env
-OPENAI_API_KEY=sk-...
+OPENAI_API_KEY=sk-......
 ```
 
 ### ANTHROPIC_API_KEY
