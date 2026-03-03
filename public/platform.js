@@ -278,6 +278,7 @@ function renderNav() {
   const links = [
     { href: "index.html", label: "Home" },
     { href: "dashboard.html", label: "Dashboard" },
+    { href: "usage.html", label: "Usage" },
     { href: "pricing.html", label: "Pricing" },
     { href: "marketplace.html", label: "Marketplace" },
     { href: "sharp-token.html", label: "$Sharp", isPill: true },

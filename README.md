@@ -36,7 +36,10 @@ In short, this project is an AI bot platform that combines bot configuration, mo
 - `POST /api/image`: image generation with provider fallback
 - `POST /api/wallet/verify`: Solana signature verification
 - `/api/bots*`: bot CRUD and channel connect endpoints
+- `POST /api/bots/:id/channels/webchat`: enable embeddable web widget
+- `POST /api/bots/:id/webchat/message`: website widget runtime chat endpoint
 - `/api/auth*`: register/login/logout/profile endpoints
+- `/api/usage*`: per-user usage overview and breakdown APIs
 - `/api/config/firebase`: serves Firebase web config from env vars
 
 ## Quick Start
@@ -115,6 +118,19 @@ GOOGLE_API_KEY=AIza...
 GROQ_API_KEY=gsk_...
 ```
 
+### HUGGINGFACE_API_KEY
+
+1. Open <https://huggingface.co/settings/tokens>
+2. Sign in (or create an account).
+3. Click **New token**.
+4. Choose scope: For inference usage, select read access (or the minimum scope your workflow needs).
+
+5. Create token, copy it, and set:
+
+```env
+HUGGINGFACE_API_KEY=hf_...
+```
+
 ### Firebase Web Config Values
 
 These values power frontend auth/db and are served from backend env.
@@ -144,6 +160,46 @@ FIREBASE_MESSAGING_SENDER_ID=1234567890
 FIREBASE_APP_ID=1:1234567890:web:abcdef123456
 FIREBASE_MEASUREMENT_ID=G-XXXXXXXXXX
 ```
+
+### Firestore Server Credentials (Required for `/api/usage*` from Firestore)
+
+Usage APIs now fetch from Firestore on the backend. Configure one of these:
+
+1. **Single JSON env var** (recommended):
+
+```env
+GOOGLE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"..."}
+```
+
+1. **Alternate single JSON env var** (backward compatible):
+
+```env
+FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"..."}
+```
+
+1. **Split env vars** (fallback):
+
+```env
+FIREBASE_CLIENT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_PROJECT_ID=your-project-id
+```
+
+1. **Google default credentials path** (optional fallback):
+
+```env
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account.json
+FIREBASE_PROJECT_ID=your-project-id
+```
+
+Optional runtime flags:
+
+```env
+FIRESTORE_USAGE_COLLECTION=usageUsers
+ENABLE_USAGE_FIRESTORE=true
+```
+
+If these are missing, backend usage APIs fall back to local file cache.
 
 ### Enable Firebase Authentication (Required for signup/login)
 

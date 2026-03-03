@@ -39,6 +39,31 @@ function uniqEmail(prefix = "user") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`;
 }
 
+function uniqId(prefix = "id") {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function withTemporaryEnv(overrides, fn) {
+  const previous = {};
+  for (const [key, value] of Object.entries(overrides)) {
+    previous[key] = process.env[key];
+    if (value === undefined || value === null) {
+      delete process.env[key];
+    } else {
+      process.env[key] = String(value);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    for (const [key] of Object.entries(overrides)) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+}
+
 const AI_PROVIDER_ENV_KEYS = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
@@ -49,30 +74,92 @@ const AI_PROVIDER_ENV_KEYS = [
 ];
 
 function loadIsolatedServerWithoutProviders() {
-  const previous = {};
-  for (const key of AI_PROVIDER_ENV_KEYS) {
-    previous[key] = process.env[key];
-    delete process.env[key];
+  const overrides = Object.fromEntries(
+    AI_PROVIDER_ENV_KEYS.map((key) => [key, undefined]),
+  );
+  return withTemporaryEnv(overrides, () => {
+    let isolatedServer = null;
+    jest.isolateModules(() => {
+      // Prevent server module from reloading keys from .env files in this isolated load.
+      jest.doMock("dotenv", () => ({
+        config: jest.fn(),
+      }));
+      isolatedServer = require("../server");
+    });
+    return isolatedServer;
+  });
+}
+
+function createFirestoreAdminMock(initialDocs = []) {
+  const docs = new Map();
+  for (const item of initialDocs) {
+    if (item && item.userId) docs.set(item.userId, { ...item });
   }
 
-  let isolatedServer = null;
-  jest.isolateModules(() => {
-    // Prevent server module from reloading keys from .env files in this isolated load.
-    jest.doMock("dotenv", () => ({
-      config: jest.fn(),
-    }));
-    isolatedServer = require("../server");
+  const makeSnapshot = (items) => ({
+    forEach: (cb) => {
+      items.forEach((it) => cb({ data: () => ({ ...it }) }));
+    },
   });
 
-  for (const key of AI_PROVIDER_ENV_KEYS) {
-    if (previous[key] === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = previous[key];
-    }
-  }
+  const collection = {
+    orderBy: jest.fn(() => ({
+      limit: jest.fn((n) => ({
+        get: jest.fn(async () =>
+          makeSnapshot([...docs.values()].slice(0, Number(n) || 0)),
+        ),
+      })),
+    })),
+    get: jest.fn(async () => makeSnapshot([...docs.values()])),
+    doc: jest.fn((id) => ({
+      set: jest.fn(async (value, opts = {}) => {
+        const current = docs.get(id) || { userId: id };
+        docs.set(id, opts.merge ? { ...current, ...value } : { ...value });
+      }),
+      get: jest.fn(async () => ({
+        exists: docs.has(id),
+        data: () => ({ ...docs.get(id) }),
+      })),
+    })),
+  };
 
-  return isolatedServer;
+  const firestore = { collection: jest.fn(() => collection) };
+  const adminMock = {
+    apps: [],
+    credential: {
+      cert: jest.fn((value) => value),
+      applicationDefault: jest.fn(() => ({ kind: "applicationDefault" })),
+    },
+    initializeApp: jest.fn(),
+    firestore: jest.fn(() => firestore),
+  };
+
+  return { adminMock };
+}
+
+function loadIsolatedServerWithFirestore({
+  rawServiceAccountEnv,
+  initialUsageDocs = [],
+}) {
+  const { adminMock } = createFirestoreAdminMock(initialUsageDocs);
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_JSON: rawServiceAccountEnv,
+    ENABLE_USAGE_FIRESTORE: "true",
+    ENABLE_USAGE_FIRESTORE_IN_TEST: "true",
+    FIRESTORE_USAGE_COLLECTION: "usageUsers",
+  };
+
+  const isolatedServer = withTemporaryEnv(env, () => {
+    let mod = null;
+    jest.isolateModules(() => {
+      jest.doMock("dotenv", () => ({ config: jest.fn() }));
+      jest.doMock("firebase-admin", () => adminMock);
+      mod = require("../server");
+    });
+    return mod;
+  });
+
+  return { ...isolatedServer, adminMock };
 }
 
 describe("Sharp AI API", () => {
@@ -485,6 +572,54 @@ describe("Sharp AI API", () => {
       expect(res.body.connected).toBe(true);
     });
 
+    test("POST /api/bots/:id/channels/webchat connects and returns embed URL", async () => {
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/webchat`)
+        .send({
+          name: "Website Bot",
+          model: "Llama 3",
+          systemPrompt: "You are the website support assistant.",
+          userId: "usage-user-webchat",
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.channel).toBe("webchat");
+      expect(typeof res.body.embedUrl).toBe("string");
+      expect(res.body.embedUrl).toMatch(/\/embed\.js$/);
+    });
+
+    test("POST /api/bots/:id/webchat/message replies and creates usage record", async () => {
+      const usageUserId = `usage_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const connect = await request(app)
+        .post(`/api/bots/${botId}/channels/webchat`)
+        .send({
+          name: "Usage Bot",
+          model: "Llama 3",
+          systemPrompt: "Stay concise.",
+          userId: usageUserId,
+        });
+      expect(connect.statusCode).toBe(200);
+
+      const msg = await request(app)
+        .post(`/api/bots/${botId}/webchat/message`)
+        .send({
+          message: "Hello from web widget",
+          visitorId: "visitor-1",
+        });
+      expect(msg.statusCode).toBe(200);
+      expect(typeof msg.body.reply).toBe("string");
+      expect(msg.body.sessionId).toMatch(/^webchat-/);
+
+      const usage = await request(app).get(
+        `/api/usage/users/${encodeURIComponent(usageUserId)}`,
+      );
+      expect(usage.statusCode).toBe(200);
+      expect(usage.body.userId).toBe(usageUserId);
+      expect(usage.body.totalMessages).toBeGreaterThanOrEqual(1);
+      expect(usage.body.channels.webchat.messages).toBeGreaterThanOrEqual(1);
+    });
+
     test("POST /api/bots/:id/message validates message", async () => {
       const res = await request(app)
         .post(`/api/bots/${botId}/message`)
@@ -677,6 +812,83 @@ describe("Sharp AI API", () => {
         .get("/api/auth/me")
         .set("Authorization", `Bearer ${token}`);
       expect(meAfterLogout.statusCode).toBe(401);
+    });
+  });
+
+  describe("Usage APIs", () => {
+    test("GET /api/usage/overview returns aggregate totals", async () => {
+      const res = await request(app).get("/api/usage/overview");
+      expect(res.statusCode).toBe(200);
+      expect(typeof res.body.users).toBe("number");
+      expect(typeof res.body.totalMessages).toBe("number");
+      expect(Array.isArray(res.body.topUsers)).toBe(true);
+      expect(["local", "firestore"]).toContain(res.body.source);
+    });
+
+    test("GET /api/usage/users returns list", async () => {
+      const res = await request(app).get("/api/usage/users?limit=50");
+      expect(res.statusCode).toBe(200);
+      expect(Array.isArray(res.body.users)).toBe(true);
+      expect(typeof res.body.count).toBe("number");
+      expect(["local", "firestore"]).toContain(res.body.source);
+    });
+
+    test("GET /api/usage/users/:userId returns 404 for unknown user", async () => {
+      const res = await request(app).get(
+        `/api/usage/users/${uniqId("missing")}`,
+      );
+      expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe("Usage Firestore Integration", () => {
+    test("loads Firestore with base64-encoded GOOGLE_SERVICE_ACCOUNT_JSON", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+
+      const usageDoc = {
+        userId: "firestore_user_1",
+        totalMessages: 12,
+        totalInputChars: 120,
+        totalOutputChars: 240,
+        channels: {
+          webchat: { messages: 12, inputChars: 120, outputChars: 240 },
+        },
+        bots: {},
+        models: {},
+        recent: [],
+        firstSeenAt: Date.now() - 1000,
+        lastSeenAt: Date.now(),
+      };
+
+      const { app: isolatedApp, adminMock } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        initialUsageDocs: [usageDoc],
+      });
+
+      expect(adminMock.initializeApp).toHaveBeenCalledTimes(1);
+      expect(adminMock.credential.cert).toHaveBeenCalledTimes(1);
+
+      const overview = await request(isolatedApp).get("/api/usage/overview");
+      expect(overview.statusCode).toBe(200);
+      expect(overview.body.source).toBe("firestore");
+      expect(overview.body.totalMessages).toBeGreaterThanOrEqual(12);
+
+      const users = await request(isolatedApp).get("/api/usage/users?limit=5");
+      expect(users.statusCode).toBe(200);
+      expect(users.body.source).toBe("firestore");
+      expect(
+        users.body.users.some((u) => u.userId === "firestore_user_1"),
+      ).toBe(true);
     });
   });
 

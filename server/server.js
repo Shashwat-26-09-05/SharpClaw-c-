@@ -100,7 +100,14 @@ app.use(
   cors({
     origin: (origin, cb) => cb(null, true), // Allow all during dev
     methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-User-Id",
+      "X-Sharp-User-Id",
+      "X-Bot-Id",
+      "X-Channel",
+    ],
   }),
 );
 
@@ -191,6 +198,411 @@ const chatLimiter = rateLimit({
   max: 1000,
   skip: () => true, // Definitely skip all local limiting
 });
+
+const SERVER_DATA_DIR = path.join(__dirname, "data");
+const WEBCHAT_CONFIGS_FILE = path.join(SERVER_DATA_DIR, "webchat-configs.json");
+const USAGE_STORE_FILE = path.join(SERVER_DATA_DIR, "usage-store.json");
+const DISABLE_FILE_PERSISTENCE = process.env.NODE_ENV === "test";
+const FIRESTORE_USAGE_COLLECTION =
+  process.env.FIRESTORE_USAGE_COLLECTION || "usageUsers";
+const ENABLE_USAGE_FIRESTORE =
+  process.env.ENABLE_USAGE_FIRESTORE !== "false" &&
+  (process.env.NODE_ENV !== "test" ||
+    process.env.ENABLE_USAGE_FIRESTORE_IN_TEST === "true");
+
+let firestoreAdmin = null;
+let firestoreDb = null;
+
+function ensureServerDataDir() {
+  try {
+    fs.mkdirSync(SERVER_DATA_DIR, { recursive: true });
+  } catch (err) {
+    console.warn("[Data] Could not ensure data directory:", err.message);
+  }
+}
+
+function readJsonFile(filePath, fallbackValue) {
+  if (DISABLE_FILE_PERSISTENCE) return fallbackValue;
+  try {
+    if (!fs.existsSync(filePath)) return fallbackValue;
+    const raw = fs.readFileSync(filePath, "utf8");
+    if (!raw.trim()) return fallbackValue;
+    return JSON.parse(raw);
+  } catch (err) {
+    console.warn(
+      `[Data] Failed to read ${path.basename(filePath)}:`,
+      err.message,
+    );
+    return fallbackValue;
+  }
+}
+
+function writeJsonFile(filePath, value) {
+  if (DISABLE_FILE_PERSISTENCE) return;
+  ensureServerDataDir();
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(value, null, 2), "utf8");
+  } catch (err) {
+    console.warn(
+      `[Data] Failed to write ${path.basename(filePath)}:`,
+      err.message,
+    );
+  }
+}
+
+function normalizeUsageEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const userId = String(entry.userId || "").trim();
+  if (!userId) return null;
+  return {
+    userId,
+    totalMessages: Number(entry.totalMessages) || 0,
+    totalInputChars: Number(entry.totalInputChars) || 0,
+    totalOutputChars: Number(entry.totalOutputChars) || 0,
+    channels:
+      entry.channels && typeof entry.channels === "object"
+        ? entry.channels
+        : {},
+    bots: entry.bots && typeof entry.bots === "object" ? entry.bots : {},
+    models:
+      entry.models && typeof entry.models === "object" ? entry.models : {},
+    recent: Array.isArray(entry.recent) ? entry.recent.slice(0, 100) : [],
+    firstSeenAt: Number(entry.firstSeenAt) || Date.now(),
+    lastSeenAt: Number(entry.lastSeenAt) || Date.now(),
+  };
+}
+
+function normalizeUsageMap(rawList) {
+  const entries = Array.isArray(rawList) ? rawList : [];
+  const map = new Map();
+  for (const entry of entries) {
+    const normalized = normalizeUsageEntry(entry);
+    if (!normalized) continue;
+    map.set(normalized.userId, normalized);
+  }
+  return map;
+}
+
+function cloneUsageEntry(entry) {
+  return JSON.parse(JSON.stringify(entry));
+}
+
+function parseServiceAccountFromEnv() {
+  const rawJson =
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON ||
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (rawJson) {
+    const trimmed = String(rawJson).trim();
+
+    const normalizeAndReturn = (parsed) => {
+      if (parsed.private_key && String(parsed.private_key).includes("\\n")) {
+        parsed.private_key = String(parsed.private_key).replace(/\\n/g, "\n");
+      }
+      return parsed;
+    };
+
+    try {
+      return normalizeAndReturn(JSON.parse(trimmed));
+    } catch (err) {
+      try {
+        // Support base64-encoded JSON (common in CI/CD secrets managers).
+        const decoded = Buffer.from(trimmed, "base64").toString("utf8");
+        return normalizeAndReturn(JSON.parse(decoded));
+      } catch {
+        console.warn(
+          "[Usage/Firestore] Invalid GOOGLE_SERVICE_ACCOUNT_JSON/FIREBASE_SERVICE_ACCOUNT_JSON",
+        );
+      }
+    }
+  }
+
+  if (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+    return {
+      project_id: process.env.FIREBASE_PROJECT_ID,
+      client_email: process.env.FIREBASE_CLIENT_EMAIL,
+      private_key: String(process.env.FIREBASE_PRIVATE_KEY).replace(
+        /\\n/g,
+        "\n",
+      ),
+    };
+  }
+
+  return null;
+}
+
+function initUsageFirestore() {
+  if (!ENABLE_USAGE_FIRESTORE) return;
+
+  try {
+    firestoreAdmin = require("firebase-admin");
+    const serviceAccount = parseServiceAccountFromEnv();
+    const initOptions = {};
+
+    if (serviceAccount) {
+      initOptions.credential = firestoreAdmin.credential.cert(serviceAccount);
+      initOptions.projectId =
+        serviceAccount.project_id || process.env.FIREBASE_PROJECT_ID || "";
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      initOptions.credential = firestoreAdmin.credential.applicationDefault();
+      initOptions.projectId = process.env.FIREBASE_PROJECT_ID || "";
+    } else {
+      console.warn(
+        "[Usage/Firestore] Service account credentials missing. Falling back to local usage store.",
+      );
+      return;
+    }
+
+    if (!firestoreAdmin.apps.length) {
+      firestoreAdmin.initializeApp(initOptions);
+    }
+    firestoreDb = firestoreAdmin.firestore();
+    console.log("[Usage/Firestore] Firestore usage store enabled");
+  } catch (err) {
+    console.warn(
+      "[Usage/Firestore] Failed to initialize firebase-admin:",
+      err.message,
+    );
+    firestoreDb = null;
+  }
+}
+
+initUsageFirestore();
+
+const usageStore = normalizeUsageMap(readJsonFile(USAGE_STORE_FILE, []));
+let usagePersistTimer = null;
+let usageFirestoreFlushTimer = null;
+const pendingUsageFirestoreWrites = new Map();
+
+function scheduleUsagePersist() {
+  if (usagePersistTimer) return;
+  usagePersistTimer = setTimeout(() => {
+    usagePersistTimer = null;
+    writeJsonFile(USAGE_STORE_FILE, [...usageStore.values()]);
+  }, 750);
+  if (typeof usagePersistTimer.unref === "function") {
+    usagePersistTimer.unref();
+  }
+}
+
+function scheduleUsageFirestorePersist(userUsage) {
+  if (!firestoreDb || !userUsage || !userUsage.userId) return;
+  pendingUsageFirestoreWrites.set(userUsage.userId, cloneUsageEntry(userUsage));
+  if (usageFirestoreFlushTimer) return;
+  usageFirestoreFlushTimer = setTimeout(async () => {
+    const pending = [...pendingUsageFirestoreWrites.entries()];
+    pendingUsageFirestoreWrites.clear();
+    usageFirestoreFlushTimer = null;
+
+    for (const [userId, snapshot] of pending) {
+      try {
+        await firestoreDb
+          .collection(FIRESTORE_USAGE_COLLECTION)
+          .doc(userId)
+          .set(snapshot, { merge: true });
+      } catch (err) {
+        console.warn(
+          `[Usage/Firestore] Failed to persist usage for ${userId}:`,
+          err.message,
+        );
+      }
+    }
+  }, 750);
+  if (typeof usageFirestoreFlushTimer.unref === "function") {
+    usageFirestoreFlushTimer.unref();
+  }
+}
+
+function normalizeUsageId(raw, fallback = "anonymous") {
+  const trimmed = String(raw || "")
+    .trim()
+    .slice(0, 120);
+  return trimmed || fallback;
+}
+
+function usageBucketIncrement(target, key, inputChars, outputChars) {
+  const current = target[key] || {
+    messages: 0,
+    inputChars: 0,
+    outputChars: 0,
+    lastSeenAt: 0,
+  };
+  current.messages += 1;
+  current.inputChars += inputChars;
+  current.outputChars += outputChars;
+  current.lastSeenAt = Date.now();
+  target[key] = current;
+}
+
+function recordUsage({
+  userId,
+  botId,
+  channel,
+  model,
+  inputText,
+  outputText,
+  sessionId,
+}) {
+  const uid = normalizeUsageId(userId, "anonymous");
+  const safeBotId = normalizeUsageId(botId, "unassigned");
+  const safeChannel = normalizeUsageId(channel, "api");
+  const safeModel = normalizeUsageId(model, "unknown");
+  const inputChars = String(inputText || "").length;
+  const outputChars = String(outputText || "").length;
+  const now = Date.now();
+
+  const userUsage = usageStore.get(uid) || {
+    userId: uid,
+    totalMessages: 0,
+    totalInputChars: 0,
+    totalOutputChars: 0,
+    channels: {},
+    bots: {},
+    models: {},
+    recent: [],
+    firstSeenAt: now,
+    lastSeenAt: now,
+  };
+
+  userUsage.totalMessages += 1;
+  userUsage.totalInputChars += inputChars;
+  userUsage.totalOutputChars += outputChars;
+  userUsage.lastSeenAt = now;
+
+  usageBucketIncrement(
+    userUsage.channels,
+    safeChannel,
+    inputChars,
+    outputChars,
+  );
+  usageBucketIncrement(userUsage.bots, safeBotId, inputChars, outputChars);
+  usageBucketIncrement(userUsage.models, safeModel, inputChars, outputChars);
+
+  userUsage.recent.unshift({
+    at: now,
+    botId: safeBotId,
+    channel: safeChannel,
+    model: safeModel,
+    inputChars,
+    outputChars,
+    sessionId: normalizeUsageId(sessionId, ""),
+  });
+  userUsage.recent = userUsage.recent.slice(0, 100);
+
+  usageStore.set(uid, userUsage);
+  scheduleUsagePersist();
+  scheduleUsageFirestorePersist(userUsage);
+}
+
+function sortUsageListDescending(list = [...usageStore.values()]) {
+  return list.sort(
+    (a, b) =>
+      b.totalMessages - a.totalMessages ||
+      b.lastSeenAt - a.lastSeenAt ||
+      a.userId.localeCompare(b.userId),
+  );
+}
+
+function usageSummaryItem(item) {
+  return {
+    userId: item.userId,
+    totalMessages: item.totalMessages,
+    totalInputChars: item.totalInputChars,
+    totalOutputChars: item.totalOutputChars,
+    firstSeenAt: item.firstSeenAt,
+    lastSeenAt: item.lastSeenAt,
+    channels: item.channels,
+  };
+}
+
+async function fetchUsageUsersFromFirestore(limit = 200) {
+  if (!firestoreDb) return null;
+  try {
+    const snapshot = await firestoreDb
+      .collection(FIRESTORE_USAGE_COLLECTION)
+      .orderBy("totalMessages", "desc")
+      .limit(limit)
+      .get();
+    const users = [];
+    snapshot.forEach((doc) => {
+      const normalized = normalizeUsageEntry(doc.data());
+      if (!normalized) return;
+      users.push(normalized);
+      usageStore.set(normalized.userId, normalized);
+    });
+    return users;
+  } catch (err) {
+    console.warn(
+      "[Usage/Firestore] Failed to fetch users list, using local cache:",
+      err.message,
+    );
+    return null;
+  }
+}
+
+async function fetchAllUsageUsersFromFirestore() {
+  if (!firestoreDb) return null;
+  try {
+    const snapshot = await firestoreDb
+      .collection(FIRESTORE_USAGE_COLLECTION)
+      .get();
+    const users = [];
+    snapshot.forEach((doc) => {
+      const normalized = normalizeUsageEntry(doc.data());
+      if (!normalized) return;
+      users.push(normalized);
+      usageStore.set(normalized.userId, normalized);
+    });
+    return users;
+  } catch (err) {
+    console.warn(
+      "[Usage/Firestore] Failed to fetch global usage, using local cache:",
+      err.message,
+    );
+    return null;
+  }
+}
+
+async function fetchUsageUserByIdFromFirestore(userId) {
+  if (!firestoreDb) return null;
+  try {
+    const doc = await firestoreDb
+      .collection(FIRESTORE_USAGE_COLLECTION)
+      .doc(userId)
+      .get();
+    if (!doc.exists) return null;
+    const normalized = normalizeUsageEntry(doc.data());
+    if (!normalized) return null;
+    usageStore.set(normalized.userId, normalized);
+    return normalized;
+  } catch (err) {
+    console.warn(
+      `[Usage/Firestore] Failed to fetch ${userId}, using local cache:`,
+      err.message,
+    );
+    return null;
+  }
+}
+
+const rawWebchatConfigs = readJsonFile(WEBCHAT_CONFIGS_FILE, []);
+const webchatConfigs = new Map();
+for (const cfg of Array.isArray(rawWebchatConfigs) ? rawWebchatConfigs : []) {
+  if (!cfg || typeof cfg !== "object") continue;
+  const id = String(cfg.id || "").trim();
+  if (!id) continue;
+  webchatConfigs.set(id, cfg);
+}
+let webchatPersistTimer = null;
+
+function scheduleWebchatPersist() {
+  if (webchatPersistTimer) return;
+  webchatPersistTimer = setTimeout(() => {
+    webchatPersistTimer = null;
+    writeJsonFile(WEBCHAT_CONFIGS_FILE, [...webchatConfigs.values()]);
+  }, 750);
+  if (typeof webchatPersistTimer.unref === "function") {
+    webchatPersistTimer.unref();
+  }
+}
 
 // ── In-Memory Session Store ───────────────────────────────────────────────────
 
@@ -652,6 +1064,8 @@ app.get("/api/health", (req, res) => {
     },
     models: getAllModelsMetadata(),
     sessionCount: sessions.size,
+    usageUsers: usageStore.size,
+    webchatBots: webchatConfigs.size,
   });
 });
 
@@ -715,7 +1129,20 @@ app.delete("/api/sessions/:id", (req, res) => {
 // ── Main Chat Endpoint (SSE Streaming) ───────────────────────────────────────
 
 app.post("/api/chat", chatLimiter, async (req, res) => {
-  const { message, model: modelName, sessionId, systemPrompt } = req.body;
+  const {
+    message,
+    model: modelName,
+    sessionId,
+    systemPrompt,
+    userId,
+    botId,
+    channel,
+  } = req.body;
+
+  const usageUserId =
+    userId || req.get("x-user-id") || req.get("x-sharp-user-id") || "anonymous";
+  const usageBotId = botId || req.get("x-bot-id") || "direct-chat";
+  const usageChannel = channel || req.get("x-channel") || "app";
 
   if (!message || typeof message !== "string" || !message.trim()) {
     return res.status(400).json({ error: "Message is required." });
@@ -761,6 +1188,15 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   const sendDone = (currentRoute) => {
     // Save AI response to session history
     session.messages.push({ role: "assistant", content: fullResponse });
+    recordUsage({
+      userId: usageUserId,
+      botId: usageBotId,
+      channel: usageChannel,
+      model: currentRoute.key || currentRoute.model,
+      inputText: message,
+      outputText: fullResponse,
+      sessionId: sid,
+    });
     res.write(
       `event: done\ndata: ${JSON.stringify({
         sessionId: sid,
@@ -1022,17 +1458,38 @@ app.post("/api/whatsapp/connect", async (req, res) => {
 
   // Initialize WA with a callback that uses the specified bot
   WhatsApp.initWhatsApp(async (message, sender) => {
-    // Find the bot configuration (simplified as we don't have a DB here, use sessions or a placeholder)
-    // For now, use a general session
-    const session = getSession(`wa-${sender}`);
-    session.messages.push({ role: "user", content: message });
+    const bot = botId ? getBotById(botId) : null;
+    const runtimeModel = bot?.model || "Llama 3";
+    const runtimePrompt = bot?.systemPrompt || "You are Sharp AI on WhatsApp.";
+    const sessionKey = `wa-${bot?.id || "global"}-${sender}`;
+    const session = getSession(sessionKey);
+    const inputText = String(message || "").trim();
+    session.messages.push({ role: "user", content: inputText });
     const response = await getAIResponse(
-      message,
-      "Llama 3",
+      inputText,
+      runtimeModel,
       session.messages.slice(0, -1),
-      "You are Sharp AI on WhatsApp.",
+      runtimePrompt,
     );
     session.messages.push({ role: "assistant", content: response });
+
+    if (bot) {
+      bot.messageCount = (bot.messageCount || 0) + 1;
+      bot.updatedAt = Date.now();
+      botsStore.set(bot.id, bot);
+      syncWebchatConfig(bot);
+    }
+
+    recordUsage({
+      userId: bot?.ownerUserId || "anonymous",
+      botId: bot?.id || botId || "whatsapp",
+      channel: "whatsapp",
+      model: runtimeModel,
+      inputText,
+      outputText: response,
+      sessionId: sessionKey,
+    });
+
     return response;
   });
 
@@ -1288,14 +1745,90 @@ function sanitizeBotSystemPrompt(prompt, name, category) {
   return buildDefaultBotSystemPrompt(name, category).slice(0, 4000);
 }
 
+function toPersistedWebchatConfig(bot) {
+  return {
+    id: String(bot.id || "").trim(),
+    name: String(bot.name || "Bot")
+      .trim()
+      .slice(0, 80),
+    model: normalizeBotModelLabel(bot.model || "Llama 3"),
+    systemPrompt: sanitizeBotSystemPrompt(
+      bot.systemPrompt,
+      bot.name || "Bot",
+      bot.cat || "support",
+    ),
+    ownerUserId: normalizeUsageId(bot.ownerUserId, "anonymous"),
+    channels: {
+      webchat: {
+        connected: true,
+        connectedAt: Number(bot.channels?.webchat?.connectedAt) || Date.now(),
+      },
+    },
+    messageCount: Number(bot.messageCount) || 0,
+    createdAt: Number(bot.createdAt) || Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function syncWebchatConfig(bot) {
+  if (!bot || !bot.id) return;
+  const hasWebchat = !!bot.channels?.webchat?.connected;
+  if (!hasWebchat) return;
+  webchatConfigs.set(bot.id, toPersistedWebchatConfig(bot));
+  scheduleWebchatPersist();
+}
+
+function hydrateWebchatConfigsIntoBotStore() {
+  for (const cfg of webchatConfigs.values()) {
+    const id = String(cfg.id || "").trim();
+    if (!id || botsStore.has(id)) continue;
+    botsStore.set(id, {
+      id,
+      name: String(cfg.name || "Bot")
+        .trim()
+        .slice(0, 80),
+      emoji: "🤖",
+      desc: "",
+      cat: "support",
+      model: normalizeBotModelLabel(cfg.model || "Llama 3"),
+      systemPrompt: sanitizeBotSystemPrompt(
+        cfg.systemPrompt,
+        cfg.name || "Bot",
+        "support",
+      ),
+      creativity: 50,
+      responseLen: "medium",
+      channels: {
+        webchat: {
+          connected: true,
+          connectedAt: Number(cfg.channels?.webchat?.connectedAt) || Date.now(),
+        },
+      },
+      active: true,
+      ownerUserId: normalizeUsageId(cfg.ownerUserId, "anonymous"),
+      messageCount: Number(cfg.messageCount) || 0,
+      createdAt: Number(cfg.createdAt) || Date.now(),
+      updatedAt: Number(cfg.updatedAt) || Date.now(),
+    });
+  }
+}
+
+function getBotById(botId) {
+  const id = String(botId || "").trim();
+  if (!id) return null;
+  return botsStore.get(id) || null;
+}
+
 function getBotOrFail(req, res) {
-  const bot = botsStore.get(req.params.id);
+  const bot = getBotById(req.params.id);
   if (!bot) {
     res.status(404).json({ error: "Bot not found" });
     return null;
   }
   return bot;
 }
+
+hydrateWebchatConfigsIntoBotStore();
 
 // GET /api/bots — list all bots
 app.get("/api/bots", (req, res) => {
@@ -1316,6 +1849,7 @@ app.post("/api/bots", (req, res) => {
     systemPrompt,
     creativity,
     responseLen,
+    userId,
   } = req.body;
   if (!name || !name.trim())
     return res.status(400).json({ error: "name is required" });
@@ -1334,6 +1868,7 @@ app.post("/api/bots", (req, res) => {
       : "medium",
     channels: {},
     active: true,
+    ownerUserId: normalizeUsageId(userId, "anonymous"),
     messageCount: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -1398,8 +1933,12 @@ app.put("/api/bots/:id", (req, res) => {
         ? req.body.active
         : String(req.body.active).toLowerCase() === "true";
   }
+  if (req.body.userId !== undefined) {
+    bot.ownerUserId = normalizeUsageId(req.body.userId, bot.ownerUserId);
+  }
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
   res.json(bot);
 });
 
@@ -1408,12 +1947,15 @@ app.delete("/api/bots/:id", (req, res) => {
   if (!botsStore.has(req.params.id))
     return res.status(404).json({ error: "Bot not found" });
   botsStore.delete(req.params.id);
+  if (webchatConfigs.delete(req.params.id)) {
+    scheduleWebchatPersist();
+  }
   res.json({ deleted: true, id: req.params.id });
 });
 
 // POST /api/bots/:id/channels/telegram — connect Telegram
 app.post("/api/bots/:id/channels/telegram", async (req, res) => {
-  const { token, name, model, systemPrompt } = req.body;
+  const { token, name, model, systemPrompt, userId } = req.body;
   let bot = botsStore.get(req.params.id);
 
   // If the backend restarted, the in-memory botsStore might be empty.
@@ -1431,6 +1973,7 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
       channels: {},
       messageCount: 0,
       active: true,
+      ownerUserId: normalizeUsageId(userId, "anonymous"),
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -1445,6 +1988,7 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
   // This prevents default/fallback prompt usage after server restarts.
   if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
   if (model && String(model).trim()) bot.model = normalizeBotModelLabel(model);
+  if (userId) bot.ownerUserId = normalizeUsageId(userId, "anonymous");
   if (systemPrompt !== undefined)
     bot.systemPrompt = sanitizeBotSystemPrompt(
       systemPrompt,
@@ -1478,6 +2022,16 @@ Channel Context: Telegram chat.
       session.messages.push({ role: "assistant", content: response });
       bot.messageCount = (bot.messageCount || 0) + 1;
       botsStore.set(bot.id, bot);
+      recordUsage({
+        userId: bot.ownerUserId || "anonymous",
+        botId: bot.id,
+        channel: "telegram",
+        model: bot.model,
+        inputText: text,
+        outputText: response,
+        sessionId: `${bot.id}-${senderId}`,
+      });
+      syncWebchatConfig(bot);
       return response;
     },
   );
@@ -1497,6 +2051,7 @@ Channel Context: Telegram chat.
   };
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
   console.log(`[Bot/${bot.id}] Telegram connected: ${botUrl}`);
   res.json({ connected: true, channel: "telegram", botUrl });
 });
@@ -1505,13 +2060,14 @@ Channel Context: Telegram chat.
 app.post("/api/bots/:id/channels/discord", (req, res) => {
   const bot = getBotOrFail(req, res);
   if (!bot) return;
-  const { webhookUrl } = req.body;
+  const { webhookUrl, userId } = req.body;
   if (
     !webhookUrl ||
     !webhookUrl.startsWith("https://discord.com/api/webhooks/")
   ) {
     return res.status(400).json({ error: "Invalid Discord webhook URL" });
   }
+  if (userId) bot.ownerUserId = normalizeUsageId(userId, bot.ownerUserId);
   bot.channels.discord = {
     connected: true,
     webhookUrl,
@@ -1519,6 +2075,7 @@ app.post("/api/bots/:id/channels/discord", (req, res) => {
   };
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
   res.json({ connected: true, channel: "discord" });
 });
 
@@ -1526,20 +2083,152 @@ app.post("/api/bots/:id/channels/discord", (req, res) => {
 app.post("/api/bots/:id/channels/slack", (req, res) => {
   const bot = getBotOrFail(req, res);
   if (!bot) return;
-  const { token } = req.body;
+  const { token, userId } = req.body;
   if (!token) return res.status(400).json({ error: "Slack token required" });
+  if (userId) bot.ownerUserId = normalizeUsageId(userId, bot.ownerUserId);
   bot.channels.slack = { connected: true, token, connectedAt: Date.now() };
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
   res.json({ connected: true, channel: "slack" });
+});
+
+// POST /api/bots/:id/channels/webchat - connect embeddable website widget
+app.post("/api/bots/:id/channels/webchat", (req, res) => {
+  const { name, model, systemPrompt, userId } = req.body || {};
+  const botId = String(req.params.id || "").trim();
+  if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+
+  let bot = botsStore.get(botId);
+  if (!bot) {
+    bot = {
+      id: botId,
+      name: (name && String(name).trim().slice(0, 80)) || "Bot",
+      emoji: "🤖",
+      desc: "",
+      cat: "support",
+      model: normalizeBotModelLabel(model || "Llama 3"),
+      systemPrompt: sanitizeBotSystemPrompt(
+        systemPrompt,
+        name || "Bot",
+        "support",
+      ),
+      creativity: 50,
+      responseLen: "medium",
+      channels: {},
+      active: true,
+      ownerUserId: normalizeUsageId(userId, "anonymous"),
+      messageCount: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  }
+
+  if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
+  if (model && String(model).trim()) bot.model = normalizeBotModelLabel(model);
+  if (systemPrompt !== undefined) {
+    bot.systemPrompt = sanitizeBotSystemPrompt(
+      systemPrompt,
+      bot.name,
+      bot.cat || "support",
+    );
+  }
+  if (userId) bot.ownerUserId = normalizeUsageId(userId, "anonymous");
+
+  bot.channels = bot.channels || {};
+  bot.channels.webchat = { connected: true, connectedAt: Date.now() };
+  bot.updatedAt = Date.now();
+  botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
+
+  const host = req.get("host");
+  const embedUrl = host ? `${req.protocol}://${host}/embed.js` : "/embed.js";
+
+  res.json({
+    connected: true,
+    channel: "webchat",
+    botId: bot.id,
+    embedUrl,
+  });
+});
+
+// POST /api/bots/:id/webchat/message - widget runtime message endpoint
+app.post("/api/bots/:id/webchat/message", async (req, res) => {
+  const bot = getBotById(req.params.id);
+  if (!bot) {
+    return res.status(404).json({
+      error:
+        "Bot not found. Re-open Channels and regenerate your embed code once.",
+    });
+  }
+
+  const { message, sessionId, visitorId, userId } = req.body || {};
+  if (!message || !String(message).trim()) {
+    return res.status(400).json({ error: "message is required" });
+  }
+
+  const visitorSessionSeed = normalizeUsageId(
+    sessionId || visitorId,
+    uuidv4().slice(0, 12),
+  );
+  const webSessionId = `webchat-${bot.id}-${visitorSessionSeed}`;
+  const session = getSession(webSessionId);
+  const inputText = String(message).trim();
+  session.messages.push({ role: "user", content: inputText });
+
+  const webchatPrompt = `${bot.systemPrompt || `You are ${bot.name}.`}
+
+Channel Context: Website chat widget.
+- Keep replies concise and clear for website visitors.
+- Ask one focused follow-up question when details are missing.
+- Use plain text and short bullet points when useful.
+- Keep the response aligned to the bot's role and domain.`;
+
+  const outputText = await getAIResponse(
+    inputText,
+    bot.model,
+    session.messages.slice(0, -1),
+    webchatPrompt,
+  );
+  session.messages.push({ role: "assistant", content: outputText });
+
+  bot.messageCount = (bot.messageCount || 0) + 1;
+  bot.channels = bot.channels || {};
+  if (!bot.channels.webchat) {
+    bot.channels.webchat = { connected: true, connectedAt: Date.now() };
+  }
+  bot.updatedAt = Date.now();
+  botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
+
+  const usageUserId = normalizeUsageId(userId || bot.ownerUserId, "anonymous");
+  recordUsage({
+    userId: usageUserId,
+    botId: bot.id,
+    channel: "webchat",
+    model: bot.model,
+    inputText,
+    outputText,
+    sessionId: webSessionId,
+  });
+
+  res.json({
+    reply: outputText,
+    sessionId: webSessionId,
+    botId: bot.id,
+    model: bot.model,
+  });
 });
 
 // POST /api/bots/:id/message — send a test message to a bot and stream back reply
 app.post("/api/bots/:id/message", async (req, res) => {
   const bot = getBotOrFail(req, res);
   if (!bot) return;
-  const { message } = req.body;
+  const { message, userId } = req.body;
   if (!message) return res.status(400).json({ error: "message is required" });
+  if (userId && !bot.ownerUserId) {
+    bot.ownerUserId = normalizeUsageId(userId, "anonymous");
+  }
 
   // Build messages array with the bot's system prompt
   const messages = [
@@ -1566,6 +2255,16 @@ app.post("/api/bots/:id/message", async (req, res) => {
     });
     bot.messageCount = (bot.messageCount || 0) + 1;
     botsStore.set(bot.id, bot);
+    recordUsage({
+      userId: bot.ownerUserId || "anonymous",
+      botId: bot.id,
+      channel: "preview",
+      model: bot.model,
+      inputText: message,
+      outputText: reply.choices[0]?.message?.content || "",
+      sessionId: `preview-${bot.id}`,
+    });
+    syncWebchatConfig(bot);
     res.json({ reply: reply.choices[0]?.message?.content || "" });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1833,6 +2532,62 @@ app.put("/api/auth/me", (req, res) => {
     email: user.email,
     bio: user.bio,
     updatedAt: Date.now(),
+  });
+});
+
+// GET /api/usage/overview
+app.get("/api/usage/overview", async (req, res) => {
+  const users =
+    (await fetchAllUsageUsersFromFirestore()) || sortUsageListDescending();
+  const totals = users.reduce(
+    (acc, item) => {
+      acc.totalMessages += item.totalMessages || 0;
+      acc.totalInputChars += item.totalInputChars || 0;
+      acc.totalOutputChars += item.totalOutputChars || 0;
+      return acc;
+    },
+    {
+      users: users.length,
+      totalMessages: 0,
+      totalInputChars: 0,
+      totalOutputChars: 0,
+    },
+  );
+
+  res.json({
+    ...totals,
+    source: firestoreDb ? "firestore" : "local",
+    topUsers: users.slice(0, 10).map(usageSummaryItem),
+  });
+});
+
+// GET /api/usage/users
+app.get("/api/usage/users", async (req, res) => {
+  const limitRaw = parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(limitRaw)
+    ? Math.min(500, Math.max(1, limitRaw))
+    : 200;
+
+  const users =
+    (await fetchUsageUsersFromFirestore(limit)) ||
+    sortUsageListDescending().slice(0, limit);
+  res.json({
+    users: users.map(usageSummaryItem),
+    count: users.length,
+    source: firestoreDb ? "firestore" : "local",
+  });
+});
+
+// GET /api/usage/users/:userId
+app.get("/api/usage/users/:userId", async (req, res) => {
+  const userId = String(req.params.userId || "").trim();
+  if (!userId) return res.status(400).json({ error: "userId is required" });
+  const usage =
+    (await fetchUsageUserByIdFromFirestore(userId)) || usageStore.get(userId);
+  if (!usage) return res.status(404).json({ error: "User usage not found" });
+  res.json({
+    ...usage,
+    source: firestoreDb ? "firestore" : "local",
   });
 });
 

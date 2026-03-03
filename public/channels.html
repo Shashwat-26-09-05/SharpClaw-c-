@@ -555,6 +555,7 @@
       const params = new URLSearchParams(window.location.search);
       const botId = params.get("id");
       let bot = null;
+      let currentUser = null;
 
       const CHANNELS_DEF = [
         {
@@ -632,6 +633,7 @@
 
       onAuthStateChanged(auth, async (user) => {
         if (!user) return (window.location.href = "login.html");
+        currentUser = user;
 
         if (botId) {
           bot = await BotStore.get(botId);
@@ -783,6 +785,7 @@
                 systemPrompt:
                   String(bot?.systemPrompt || "").trim() ||
                   buildFallbackPrompt(bot),
+                userId: currentUser?.uid || bot?.userId || "anonymous",
               }),
             },
           );
@@ -1033,12 +1036,56 @@
         showToast("Channel disconnected", "info", "🔌");
       };
 
-      window.showEmbed = function () {
+      window.showEmbed = async function () {
+        if (!bot?.id) {
+          showToast("Select a bot first", "error", "⚠️");
+          return;
+        }
+
+        const runtimeOrigin =
+          window.location.protocol === "file:"
+            ? "http://localhost:3001"
+            : window.location.origin;
+
+        try {
+          const connectRes = await fetch(
+            `${API_BASE}/bots/${bot.id}/channels/webchat`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: bot?.name || "Bot",
+                model: normalizeModelForRuntime(bot?.model),
+                systemPrompt:
+                  String(bot?.systemPrompt || "").trim() ||
+                  buildFallbackPrompt(bot),
+                userId: currentUser?.uid || bot?.userId || "anonymous",
+              }),
+            },
+          );
+          const connectData = await connectRes.json();
+          if (!connectRes.ok || !connectData.connected) {
+            throw new Error(connectData.error || "Failed to enable webchat");
+          }
+
+          await saveChannel("webchat", {
+            connected: true,
+            embedUrl: connectData.embedUrl || `${runtimeOrigin}/embed.js`,
+          });
+        } catch (e) {
+          showToast(e.message || "Failed to enable webchat", "error", "❌");
+          return;
+        }
+
         const id = bot?.id || "demo";
         const name = bot?.name || "My Bot";
-        const code = `<script src="https://Sharp AI.io/embed.js"
+        const safeName = String(name).replace(/"/g, "&quot;");
+        const embedUrl =
+          bot?.channels?.webchat?.embedUrl || `${runtimeOrigin}/embed.js`;
+        const code = `<script src="${embedUrl}"
   data-bot-id="${id}"
-  data-bot-name="${name}"
+  data-bot-name="${safeName}"
+  data-api-base="${runtimeOrigin}"
   data-primary-color="#7c3aed"
   data-position="bottom-right">
 <\/script>`;
