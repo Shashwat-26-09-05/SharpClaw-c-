@@ -9,7 +9,11 @@ const mockTelegramBot = jest.fn((token, options) => {
     deleteWebHook: jest.fn().mockResolvedValue(true),
     getUpdates: jest.fn().mockResolvedValue([]),
     sendMessage: jest.fn().mockResolvedValue({ ok: true }),
+    sendPhoto: jest.fn().mockResolvedValue({ ok: true }),
     sendChatAction: jest.fn().mockResolvedValue(true),
+    getFileLink: jest
+      .fn()
+      .mockResolvedValue("https://api.telegram.org/file/bot123/file.jpg"),
     getMe: jest.fn().mockResolvedValue({ username: "sharp_test_bot" }),
     stopPolling: jest.fn().mockResolvedValue(true),
     on: jest.fn((event, cb) => {
@@ -156,5 +160,141 @@ describe("telegram-handler unit tests", () => {
     const stopped = await telegramHandler.stopTelegramBot("bot-stop");
     expect(stopped).toBe(true);
     expect(bot.stopPolling).toHaveBeenCalledTimes(1);
+  });
+
+  test("startTelegramRelayBot handles caption + photo payload and sends callback ack", async () => {
+    const relayCb = jest.fn().mockResolvedValue("Posted successfully.");
+    await telegramHandler.startTelegramRelayBot(
+      "relay-bot",
+      "123:token",
+      relayCb,
+      {
+        allowedSourceChatIds: ["42"],
+      },
+    );
+    const bot = botInstances[0];
+
+    await bot.handlers.message({
+      chat: { id: 42 },
+      caption: "Launch update",
+      photo: [
+        { file_id: "small", file_size: 1000 },
+        { file_id: "large", file_size: 9000 },
+      ],
+      message_id: 17,
+    });
+
+    expect(relayCb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatId: "42",
+        text: "Launch update",
+        photoFileId: "large",
+        messageId: 17,
+      }),
+    );
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      42,
+      "Posted successfully.",
+      expect.any(Object),
+    );
+  });
+
+  test("startTelegramRelayBot blocks messages from unauthorized chats", async () => {
+    const relayCb = jest.fn().mockResolvedValue("ok");
+    await telegramHandler.startTelegramRelayBot(
+      "relay-bot-auth",
+      "123:token",
+      relayCb,
+      {
+        allowedSourceChatIds: ["42"],
+      },
+    );
+    const bot = botInstances[0];
+
+    await bot.handlers.message({
+      chat: { id: 99 },
+      text: "publish this",
+      message_id: 100,
+    });
+
+    expect(relayCb).not.toHaveBeenCalled();
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      99,
+      expect.stringContaining("not authorized"),
+      expect.any(Object),
+    );
+  });
+
+  test("sendTelegramPost uses sendPhoto when image buffer is present", async () => {
+    const aiCb = jest.fn().mockResolvedValue("ok");
+    await telegramHandler.startTelegramBot("bot-send-photo", "123:token", aiCb);
+    const bot = botInstances[0];
+    const imageBuffer = Buffer.from("pngdata");
+
+    await telegramHandler.sendTelegramPost("bot-send-photo", {
+      chatId: "-100123456789",
+      text: "Caption text",
+      imageBuffer,
+      imageMimeType: "image/png",
+      imageFileName: "post.png",
+    });
+
+    expect(bot.sendPhoto).toHaveBeenCalledWith(
+      "-100123456789",
+      imageBuffer,
+      { caption: "Caption text" },
+      expect.objectContaining({
+        filename: "post.png",
+        contentType: "image/png",
+      }),
+    );
+  });
+
+  test("broadcastTelegramPost returns delivery summary", async () => {
+    const aiCb = jest.fn().mockResolvedValue("ok");
+    await telegramHandler.startTelegramBot("bot-broadcast", "123:token", aiCb);
+
+    const result = await telegramHandler.broadcastTelegramPost(
+      "bot-broadcast",
+      {
+        chatIds: ["-1001", "-1002"],
+        text: "Text only post",
+      },
+    );
+
+    expect(result.attempted).toBe(2);
+    expect(result.delivered).toBe(2);
+    expect(result.success).toBe(true);
+  });
+
+  test("getTelegramFileLink proxies underlying telegram client", async () => {
+    const aiCb = jest.fn().mockResolvedValue("ok");
+    await telegramHandler.startTelegramBot("bot-file-link", "123:token", aiCb);
+
+    const fileLink = await telegramHandler.getTelegramFileLink(
+      "bot-file-link",
+      "abc-file-id",
+    );
+    expect(fileLink).toContain("api.telegram.org");
+  });
+
+  test("listTelegramChats returns observed chat metadata", async () => {
+    const aiCb = jest.fn().mockResolvedValue("ok");
+    await telegramHandler.startTelegramBot("bot-chat-list", "123:token", aiCb);
+    const bot = botInstances[0];
+
+    await bot.handlers.message({
+      chat: { id: -100200300, type: "supergroup", title: "Launch Crew" },
+      text: "hello",
+    });
+    await bot.handlers.message({
+      chat: { id: 99887766, type: "private", first_name: "Ava" },
+      text: "help",
+    });
+
+    const chats = telegramHandler.listTelegramChats("bot-chat-list");
+    expect(chats.length).toBe(2);
+    expect(chats.some((c) => c.id === "-100200300")).toBe(true);
+    expect(chats.some((c) => c.title === "Ava")).toBe(true);
   });
 });

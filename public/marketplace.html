@@ -57,15 +57,6 @@
         >
           Buy proven templates. Install in one click. Go live in seconds.
         </p>
-        <section class="tldr-section" aria-label="TLDR marketplace summary">
-          <div class="tldr-card">
-            <div class="tldr-label">TL;DR</div>
-            <p class="tldr-text">
-              Discover ready-made bots by category, install instantly, and
-              launch from Builder with zero setup friction.
-            </p>
-          </div>
-        </section>
       </div>
 
       <!-- Search + filters -->
@@ -283,13 +274,7 @@
         "finance",
         "health",
       ];
-      const models = [
-        "GPT-4o",
-        "Claude 3.5",
-        "Gemini 1.5",
-        "Llama 3",
-        "Gemini 2.0",
-      ];
+      const models = ["GPT-5 mini", "Claude 3.5", "Llama 3", "Gemini 2.0"];
       const descriptors = {
         support: [
           "FAQ Assistant",
@@ -408,6 +393,36 @@
       };
       let bots = [];
       let idCount = 1;
+      const FEATURED_TEMPLATES = [
+        {
+          id: "social-relay-template",
+          name: "Social Relay Bot",
+          emoji: "\uD83D\uDCE1",
+          category: "sales",
+          model: "Llama 3",
+          installs: 2100,
+          price: 0,
+          description:
+            "Receive post text + image in Telegram and relay to Telegram + WhatsApp groups.",
+          system:
+            "You are a social relay bot. Your primary job is to publish exactly what authorized users send (text and/or one image) to configured Telegram and WhatsApp groups. Do not rewrite content unless the user explicitly asks for editing.",
+          refUrl: "https://core.telegram.org/bots/api",
+        },
+        {
+          id: "exchange-balance-reporter-template",
+          name: "Exchange Balance Reporter",
+          emoji: "\uD83D\uDCB0",
+          category: "finance",
+          model: "Llama 3",
+          installs: 980,
+          price: 0,
+          description:
+            "Connects BitMart and Coinstore APIs and sends your balances to Telegram every day at 5:30 PM.",
+          system:
+            "You are a crypto treasury reporting assistant. Keep updates concise, numeric, and suitable for daily operations reporting.",
+          refUrl: "https://openapidoc.bitmart.com/",
+        },
+      ];
       for (let c of categories) {
         for (let i = 0; i < 10; i++) {
           const templateOrdinal = idCount;
@@ -428,7 +443,7 @@
           });
         }
       }
-      const MARKETPLACE_TEMPLATES = bots;
+      const MARKETPLACE_TEMPLATES = [...FEATURED_TEMPLATES, ...bots];
 
       let activeCat = "all";
       let installTmpl = null;
@@ -465,7 +480,7 @@
             <div class="mc-emoji">${t.emoji}</div>
             <div>
               <div class="mc-name">${esc(t.name)}</div>
-              <div class="mc-model">${t.model} · ${t.category}</div>
+              <div class="mc-model">${t.model} - ${formatCategoryLabel(t.category)}</div>
             </div>
           </div>
           <p class="mc-desc">${esc(t.description)}</p>
@@ -488,7 +503,37 @@
           .replace(/>/g, "&gt;");
       }
 
+      function formatCategoryLabel(cat) {
+        const v = String(cat || "").trim();
+        if (!v) return "";
+        return v.charAt(0).toUpperCase() + v.slice(1);
+      }
+
+      function isLikelyAuthenticated() {
+        if (document.querySelector(".nav-user-profile")) return true;
+        if (document.querySelector('.nav-btn-ghost[href="login.html"]'))
+          return false;
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith("firebase:authUser:")) continue;
+            const raw = localStorage.getItem(key);
+            if (raw && raw !== "null") return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      function redirectToLoginForTemplate(templateId) {
+        const nextUrl = `marketplace.html?installTemplate=${encodeURIComponent(templateId)}`;
+        window.location.href = `login.html?next=${encodeURIComponent(nextUrl)}`;
+      }
+
       function openInstall(id) {
+        if (!isLikelyAuthenticated()) {
+          redirectToLoginForTemplate(id);
+          return;
+        }
         installTmpl = MARKETPLACE_TEMPLATES.find((t) => t.id === id);
         if (!installTmpl) return;
         document.getElementById("installModalTitle").textContent =
@@ -518,6 +563,18 @@
       }
 
       renderMarket();
+
+      const startupParams = new URLSearchParams(window.location.search);
+      const installTemplateId = startupParams.get("installTemplate");
+      if (installTemplateId && isLikelyAuthenticated()) {
+        setTimeout(() => {
+          openInstall(installTemplateId);
+          startupParams.delete("installTemplate");
+          const next = startupParams.toString();
+          const clean = `${window.location.pathname}${next ? "?" + next : ""}`;
+          window.history.replaceState({}, "", clean);
+        }, 150);
+      }
     </script>
   </body>
 </html>

@@ -8,6 +8,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const https = require("https");
+const nodeCrypto = require("crypto");
 const dotenv = require("dotenv");
 
 const ENV_FILES = [
@@ -202,6 +204,10 @@ const chatLimiter = rateLimit({
 const SERVER_DATA_DIR = path.join(__dirname, "data");
 const WEBCHAT_CONFIGS_FILE = path.join(SERVER_DATA_DIR, "webchat-configs.json");
 const USAGE_STORE_FILE = path.join(SERVER_DATA_DIR, "usage-store.json");
+const ADMIN_CONFIG_FILE = path.join(SERVER_DATA_DIR, "admin-config.json");
+const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
+const ADMIN_SESSION_TTL_MS =
+  Number(process.env.ADMIN_SESSION_TTL_MS) || 12 * 60 * 60 * 1000;
 const DISABLE_FILE_PERSISTENCE = process.env.NODE_ENV === "test";
 const FIRESTORE_USAGE_COLLECTION =
   process.env.FIRESTORE_USAGE_COLLECTION || "usageUsers";
@@ -249,6 +255,16 @@ function writeJsonFile(filePath, value) {
     );
   }
 }
+
+function normalizeAdminConfig(raw) {
+  const cfg = raw && typeof raw === "object" ? raw : {};
+  return {
+    passwordHash: String(cfg.passwordHash || "").trim(),
+    updatedAt: Number(cfg.updatedAt) || 0,
+  };
+}
+
+const adminConfig = normalizeAdminConfig(readJsonFile(ADMIN_CONFIG_FILE, {}));
 
 function normalizeUsageEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
@@ -581,6 +597,214 @@ async function fetchUsageUserByIdFromFirestore(userId) {
     );
     return null;
   }
+}
+
+function startOfUtcDay(ts) {
+  const d = new Date(Number(ts) || Date.now());
+  d.setUTCHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function endOfUtcDay(ts) {
+  return startOfUtcDay(ts) + 24 * 60 * 60 * 1000 - 1;
+}
+
+function parseTimestampInput(raw, defaultValue) {
+  if (raw === undefined || raw === null || raw === "") return defaultValue;
+  const asNumber = Number(raw);
+  if (Number.isFinite(asNumber) && asNumber > 0) return asNumber;
+  const parsed = Date.parse(String(raw));
+  if (Number.isFinite(parsed)) return parsed;
+  return defaultValue;
+}
+
+function resolveUsageDateRange(query = {}) {
+  const preset = String(query.preset || "last7")
+    .trim()
+    .toLowerCase();
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+
+  let from = now - 6 * dayMs;
+  let to = now;
+  let appliedPreset = "last7";
+
+  if (preset === "last7") {
+    appliedPreset = "last7";
+    from = startOfUtcDay(now - 6 * dayMs);
+    to = endOfUtcDay(now);
+  } else if (preset === "lastweek") {
+    appliedPreset = "lastWeek";
+    const todayStart = startOfUtcDay(now);
+    const dayOfWeek = new Date(todayStart).getUTCDay(); // 0=Sun
+    const mondayOffset = (dayOfWeek + 6) % 7;
+    const currentWeekStart = todayStart - mondayOffset * dayMs;
+    from = currentWeekStart - 7 * dayMs;
+    to = currentWeekStart - 1;
+  } else if (preset === "lastmonth") {
+    appliedPreset = "lastMonth";
+    const d = new Date(now);
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth(); // 0-11
+    const currentMonthStart = Date.UTC(year, month, 1, 0, 0, 0, 0);
+    const lastMonthDate = new Date(currentMonthStart - dayMs);
+    from = Date.UTC(
+      lastMonthDate.getUTCFullYear(),
+      lastMonthDate.getUTCMonth(),
+      1,
+      0,
+      0,
+      0,
+      0,
+    );
+    to = currentMonthStart - 1;
+  } else if (preset === "custom") {
+    appliedPreset = "custom";
+    const parsedFrom = parseTimestampInput(
+      query.start || query.from,
+      now - 6 * dayMs,
+    );
+    const parsedTo = parseTimestampInput(query.end || query.to, now);
+    from = startOfUtcDay(parsedFrom);
+    to = endOfUtcDay(parsedTo);
+  }
+
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) {
+    from = startOfUtcDay(now - 6 * dayMs);
+    to = endOfUtcDay(now);
+    appliedPreset = "last7";
+  }
+
+  return {
+    preset: appliedPreset,
+    from,
+    to,
+    fromIso: new Date(from).toISOString(),
+    toIso: new Date(to).toISOString(),
+    days: Math.max(1, Math.round((to - from) / dayMs) + 1),
+  };
+}
+
+function buildUsageReport(users = [], range = resolveUsageDateRange()) {
+  const safeUsers = Array.isArray(users) ? users : [];
+  const byDay = new Map();
+  const byChannel = new Map();
+  const byModel = new Map();
+  const byBot = new Map();
+  const byUser = new Map();
+
+  const addBucket = (map, key, inputChars = 0, outputChars = 0) => {
+    if (!key) return;
+    const current = map.get(key) || {
+      key,
+      messages: 0,
+      inputChars: 0,
+      outputChars: 0,
+    };
+    current.messages += 1;
+    current.inputChars += Number(inputChars) || 0;
+    current.outputChars += Number(outputChars) || 0;
+    map.set(key, current);
+  };
+
+  let totalMessages = 0;
+  let totalInputChars = 0;
+  let totalOutputChars = 0;
+  const activeUsers = new Set();
+
+  for (const user of safeUsers) {
+    const userId = String(user?.userId || "").trim();
+    const recent = Array.isArray(user?.recent) ? user.recent : [];
+
+    for (const event of recent) {
+      const at = Number(event?.at) || 0;
+      if (!at || at < range.from || at > range.to) continue;
+
+      totalMessages += 1;
+      totalInputChars += Number(event?.inputChars) || 0;
+      totalOutputChars += Number(event?.outputChars) || 0;
+      if (userId) activeUsers.add(userId);
+
+      const dayKey = new Date(at).toISOString().slice(0, 10);
+      addBucket(
+        byDay,
+        dayKey,
+        Number(event?.inputChars) || 0,
+        Number(event?.outputChars) || 0,
+      );
+      addBucket(
+        byChannel,
+        String(event?.channel || "unknown").trim() || "unknown",
+        Number(event?.inputChars) || 0,
+        Number(event?.outputChars) || 0,
+      );
+      addBucket(
+        byModel,
+        String(event?.model || "unknown").trim() || "unknown",
+        Number(event?.inputChars) || 0,
+        Number(event?.outputChars) || 0,
+      );
+      addBucket(
+        byBot,
+        String(event?.botId || "unknown").trim() || "unknown",
+        Number(event?.inputChars) || 0,
+        Number(event?.outputChars) || 0,
+      );
+      addBucket(
+        byUser,
+        userId || "anonymous",
+        Number(event?.inputChars) || 0,
+        Number(event?.outputChars) || 0,
+      );
+    }
+  }
+
+  const timeline = [];
+  for (let ts = startOfUtcDay(range.from); ts <= range.to; ts += 86400000) {
+    const key = new Date(ts).toISOString().slice(0, 10);
+    const row = byDay.get(key) || {
+      key,
+      messages: 0,
+      inputChars: 0,
+      outputChars: 0,
+    };
+    timeline.push({
+      date: key,
+      messages: row.messages,
+      inputChars: row.inputChars,
+      outputChars: row.outputChars,
+    });
+  }
+
+  const sortBuckets = (map) =>
+    [...map.values()].sort(
+      (a, b) =>
+        b.messages - a.messages ||
+        b.inputChars + b.outputChars - (a.inputChars + a.outputChars) ||
+        String(a.key).localeCompare(String(b.key)),
+    );
+
+  return {
+    range,
+    totals: {
+      activeUsers: activeUsers.size,
+      totalMessages,
+      totalInputChars,
+      totalOutputChars,
+    },
+    timeline,
+    topChannels: sortBuckets(byChannel).slice(0, 12),
+    topModels: sortBuckets(byModel).slice(0, 12),
+    topBots: sortBuckets(byBot).slice(0, 12),
+    topUsers: sortBuckets(byUser)
+      .slice(0, 20)
+      .map((row) => ({
+        userId: row.key,
+        messages: row.messages,
+        inputChars: row.inputChars,
+        outputChars: row.outputChars,
+      })),
+  };
 }
 
 const rawWebchatConfigs = readJsonFile(WEBCHAT_CONFIGS_FILE, []);
@@ -1435,6 +1659,29 @@ app.get("/api/whatsapp/status", (req, res) => {
   res.json(WhatsApp.getWAStatus());
 });
 
+app.get("/api/whatsapp/groups", async (req, res) => {
+  try {
+    const waStatus = WhatsApp.getWAStatus();
+    if (waStatus.status !== "connected") {
+      return res.json({
+        connected: false,
+        status: waStatus.status,
+        count: 0,
+        groups: [],
+      });
+    }
+    const groups = await WhatsApp.listWhatsAppGroups();
+    res.json({
+      connected: true,
+      status: waStatus.status,
+      count: groups.length,
+      groups,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to list groups" });
+  }
+});
+
 app.get("/api/whatsapp/qr", async (req, res) => {
   const qr = await WhatsApp.getQrDataURL();
   if (qr) res.json({ qr });
@@ -1828,6 +2075,669 @@ function getBotOrFail(req, res) {
   return bot;
 }
 
+function upsertBotForChannelConnect(botId, payload = {}) {
+  const { name, model, systemPrompt, userId } = payload;
+  const id = String(botId || "").trim();
+  if (!id) return null;
+
+  let bot = botsStore.get(id);
+  if (!bot) {
+    bot = {
+      id,
+      name: (name && String(name).trim().slice(0, 80)) || "Bot",
+      model: normalizeBotModelLabel(model || "Llama 3"),
+      systemPrompt: sanitizeBotSystemPrompt(
+        systemPrompt,
+        name || "Bot",
+        "support",
+      ),
+      channels: {},
+      messageCount: 0,
+      active: true,
+      ownerUserId: normalizeUsageId(userId, "anonymous"),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    botsStore.set(bot.id, bot);
+  }
+
+  if (name && String(name).trim()) {
+    bot.name = String(name).trim().slice(0, 80);
+  }
+  if (model && String(model).trim()) {
+    bot.model = normalizeBotModelLabel(model);
+  }
+  if (userId) {
+    bot.ownerUserId = normalizeUsageId(userId, "anonymous");
+  }
+  if (systemPrompt !== undefined) {
+    bot.systemPrompt = sanitizeBotSystemPrompt(
+      systemPrompt,
+      bot.name,
+      bot.cat || "support",
+    );
+  }
+
+  return bot;
+}
+
+function parseListInput(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string") return raw.split(/[,\n]/g);
+  return [];
+}
+
+function normalizeTelegramChatIds(raw) {
+  return parseListInput(raw)
+    .map((item) => String(item || "").trim())
+    .filter(Boolean);
+}
+
+function normalizeWhatsAppGroupIds(raw) {
+  return parseListInput(raw)
+    .map((item) => String(item || "").trim())
+    .filter(Boolean)
+    .map((id) => (id.includes("@") ? id : `${id}@g.us`));
+}
+
+function inferImageMimeType(filePath = "") {
+  const ext = path.extname(String(filePath || "").toLowerCase());
+  if (ext === ".png") return "image/png";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".gif") return "image/gif";
+  return "image/jpeg";
+}
+
+function downloadBufferFromUrl(url, depth = 0) {
+  return new Promise((resolve, reject) => {
+    if (!url || typeof url !== "string") {
+      return reject(new Error("Invalid URL"));
+    }
+    if (depth > 5) {
+      return reject(new Error("Too many redirects while fetching media"));
+    }
+
+    const req = https.get(url, (response) => {
+      if (
+        response.statusCode >= 300 &&
+        response.statusCode < 400 &&
+        response.headers.location
+      ) {
+        const redirectUrl = new URL(response.headers.location, url).toString();
+        response.resume();
+        downloadBufferFromUrl(redirectUrl, depth + 1)
+          .then(resolve)
+          .catch(reject);
+        return;
+      }
+
+      if (response.statusCode !== 200) {
+        response.resume();
+        return reject(
+          new Error(
+            `Unexpected status while downloading media: ${response.statusCode}`,
+          ),
+        );
+      }
+
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => resolve(Buffer.concat(chunks)));
+    });
+
+    req.on("error", reject);
+    req.setTimeout(20000, () => {
+      req.destroy(new Error("Media download timed out"));
+    });
+  });
+}
+
+async function resolveTelegramPhotoPayload(telegramHandler, botId, fileId) {
+  if (!fileId) {
+    return {
+      imageBuffer: null,
+      imageBase64: "",
+      imageMimeType: "",
+      imageFileName: "",
+    };
+  }
+
+  const fileUrl = await telegramHandler.getTelegramFileLink(botId, fileId);
+  const imageBuffer = await downloadBufferFromUrl(fileUrl);
+  const pathname = new URL(fileUrl).pathname || "";
+  const imageFileName = path.basename(pathname) || "telegram-photo.jpg";
+  const imageMimeType = inferImageMimeType(pathname);
+
+  return {
+    imageBuffer,
+    imageBase64: imageBuffer.toString("base64"),
+    imageMimeType,
+    imageFileName,
+  };
+}
+
+const exchangeBalanceReporters = new Map();
+const EXCHANGE_REPORTER_TICK_MS = 30 * 1000;
+const DEFAULT_REPORT_TIME = "17:30";
+const DEFAULT_REPORT_TIMEZONE = "Asia/Kolkata";
+
+function normalizeDailyScheduleTime(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return DEFAULT_REPORT_TIME;
+  const match = value.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!match) return DEFAULT_REPORT_TIME;
+  const hour = match[1].padStart(2, "0");
+  return `${hour}:${match[2]}`;
+}
+
+function normalizeTimeZone(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return DEFAULT_REPORT_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date());
+    return value;
+  } catch {
+    return DEFAULT_REPORT_TIMEZONE;
+  }
+}
+
+function getTimeZoneParts(date, timeZone) {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const pieces = formatter.formatToParts(date);
+  const partMap = {};
+  for (const part of pieces) {
+    if (part.type !== "literal") {
+      partMap[part.type] = part.value;
+    }
+  }
+  return {
+    year: Number(partMap.year || 0),
+    month: Number(partMap.month || 0),
+    day: Number(partMap.day || 0),
+    hour: Number(partMap.hour || 0),
+    minute: Number(partMap.minute || 0),
+    second: Number(partMap.second || 0),
+  };
+}
+
+function getDateKeyInTimeZone(date, timeZone) {
+  const parts = getTimeZoneParts(date, timeZone);
+  const y = String(parts.year || "").padStart(4, "0");
+  const m = String(parts.month || "").padStart(2, "0");
+  const d = String(parts.day || "").padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getHourMinuteInTimeZone(date, timeZone) {
+  const parts = getTimeZoneParts(date, timeZone);
+  return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+}
+
+function toNumeric(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function formatBalanceValue(value) {
+  const num = toNumeric(value);
+  if (Math.abs(num) >= 1000) {
+    return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
+  if (Math.abs(num) >= 1) {
+    return num.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    });
+  }
+  return num.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 8,
+  });
+}
+
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+  if (typeof timeout.unref === "function") timeout.unref();
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    const bodyText = await response.text();
+    let parsed;
+    try {
+      parsed = bodyText ? JSON.parse(bodyText) : {};
+    } catch {
+      parsed = { raw: bodyText };
+    }
+    return { response, data: parsed };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeBalanceRows(rows = []) {
+  const merged = new Map();
+  for (const item of rows) {
+    const asset = String(item.asset || item.currency || item.id || "")
+      .trim()
+      .toUpperCase();
+    if (!asset) continue;
+    const prev = merged.get(asset) || { asset, available: 0, frozen: 0 };
+    prev.available += toNumeric(item.available);
+    prev.frozen += toNumeric(item.frozen);
+    merged.set(asset, prev);
+  }
+  return [...merged.values()]
+    .map((item) => ({
+      ...item,
+      total: item.available + item.frozen,
+    }))
+    .filter((item) => Math.abs(item.total) > 0)
+    .sort((a, b) => b.total - a.total || a.asset.localeCompare(b.asset));
+}
+
+async function fetchBitMartBalances(apiKey) {
+  const safeKey = String(apiKey || "").trim();
+  if (!safeKey) {
+    throw new Error("BitMart API key is required");
+  }
+
+  const { response, data } = await fetchJsonWithTimeout(
+    "https://api-cloud.bitmart.com/account/v1/wallet",
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "X-BM-KEY": safeKey,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`BitMart HTTP ${response.status}`);
+  }
+
+  const code = Number(data?.code);
+  if (code !== 1000) {
+    throw new Error(
+      `BitMart API error ${data?.code || "unknown"}: ${data?.message || "request failed"}`,
+    );
+  }
+
+  const walletRows = Array.isArray(data?.data?.wallet) ? data.data.wallet : [];
+  const normalizedRows = walletRows.map((row) => ({
+    asset: String(row?.id || "")
+      .trim()
+      .toUpperCase(),
+    available: toNumeric(row?.available),
+    frozen: toNumeric(row?.frozen),
+  }));
+  return normalizeBalanceRows(normalizedRows);
+}
+
+function signCoinstorePayload(apiSecret, payload, expiresMs) {
+  const windowKey = Math.floor(Number(expiresMs) / 30000).toString();
+  const temporaryKey = nodeCrypto
+    .createHmac("sha256", String(apiSecret || ""))
+    .update(windowKey)
+    .digest("hex");
+  return nodeCrypto
+    .createHmac("sha256", temporaryKey)
+    .update(payload)
+    .digest("hex");
+}
+
+async function fetchCoinstoreBalances(apiKey, apiSecret) {
+  const safeKey = String(apiKey || "").trim();
+  const safeSecret = String(apiSecret || "").trim();
+  if (!safeKey || !safeSecret) {
+    throw new Error("Coinstore API key and secret are required");
+  }
+
+  const payload = "{}";
+  const expiresMs = Date.now();
+  const signature = signCoinstorePayload(safeSecret, payload, expiresMs);
+
+  const { response, data } = await fetchJsonWithTimeout(
+    "https://api.coinstore.com/api/spot/accountList",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CS-APIKEY": safeKey,
+        "X-CS-EXPIRES": String(expiresMs),
+        "X-CS-SIGN": signature,
+      },
+      body: payload,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Coinstore HTTP ${response.status}`);
+  }
+
+  if (String(data?.code) !== "0") {
+    throw new Error(
+      `Coinstore API error ${data?.code || "unknown"}: ${data?.msg || "request failed"}`,
+    );
+  }
+
+  const sourceRows = Array.isArray(data?.data) ? data.data : [];
+  const normalizedRows = sourceRows.map((row) => {
+    const kind = String(row?.typeName || row?.type || "")
+      .trim()
+      .toLowerCase();
+    const balanceValue = toNumeric(row?.balance);
+    const isFrozen = kind.includes("frozen") || kind.includes("lock");
+    return {
+      asset: String(row?.currency || "")
+        .trim()
+        .toUpperCase(),
+      available: isFrozen ? 0 : balanceValue,
+      frozen: isFrozen ? balanceValue : 0,
+    };
+  });
+
+  return normalizeBalanceRows(normalizedRows);
+}
+
+function formatExchangeSection(title, balances = [], errorMessage = "") {
+  const lines = [`${title}:`];
+  if (errorMessage) {
+    lines.push(`- Error: ${errorMessage}`);
+    return lines.join("\n");
+  }
+  if (!balances.length) {
+    lines.push("- No non-zero balances");
+    return lines.join("\n");
+  }
+
+  const topRows = balances.slice(0, 25);
+  for (const row of topRows) {
+    lines.push(
+      `- ${row.asset}: available ${formatBalanceValue(row.available)}, frozen ${formatBalanceValue(row.frozen)}, total ${formatBalanceValue(row.total)}`,
+    );
+  }
+  if (balances.length > topRows.length) {
+    lines.push(`- ...and ${balances.length - topRows.length} more assets`);
+  }
+  return lines.join("\n");
+}
+
+function buildCryptoBalanceReportMessage({
+  scheduleTime,
+  timeZone,
+  generatedAt,
+  bitmartBalances,
+  bitmartError,
+  coinstoreBalances,
+  coinstoreError,
+}) {
+  const reportTimeText = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(generatedAt);
+
+  const parts = [
+    "Daily Exchange Balance Report",
+    `Generated: ${reportTimeText} (${timeZone})`,
+    `Schedule: ${scheduleTime} ${timeZone}`,
+    "",
+    formatExchangeSection("BitMart", bitmartBalances, bitmartError),
+    "",
+    formatExchangeSection("Coinstore", coinstoreBalances, coinstoreError),
+  ];
+  return parts.join("\n");
+}
+
+async function runCryptoBalanceReport(botId, trigger = "manual") {
+  const bot = getBotById(botId);
+  const reporter = exchangeBalanceReporters.get(botId);
+  if (!bot || !reporter || !reporter.enabled) {
+    throw new Error("Crypto balance reporter is not configured for this bot");
+  }
+
+  const bitmartPromise = reporter.bitmartApiKey
+    ? fetchBitMartBalances(reporter.bitmartApiKey)
+    : Promise.reject(new Error("BitMart credentials are not configured"));
+  const coinstorePromise =
+    reporter.coinstoreApiKey && reporter.coinstoreApiSecret
+      ? fetchCoinstoreBalances(
+          reporter.coinstoreApiKey,
+          reporter.coinstoreApiSecret,
+        )
+      : Promise.reject(new Error("Coinstore credentials are not configured"));
+
+  const [bitmartResult, coinstoreResult] = await Promise.allSettled([
+    bitmartPromise,
+    coinstorePromise,
+  ]);
+
+  const bitmartBalances =
+    bitmartResult.status === "fulfilled" ? bitmartResult.value : [];
+  const coinstoreBalances =
+    coinstoreResult.status === "fulfilled" ? coinstoreResult.value : [];
+  const bitmartError =
+    bitmartResult.status === "rejected" ? bitmartResult.reason.message : "";
+  const coinstoreError =
+    coinstoreResult.status === "rejected" ? coinstoreResult.reason.message : "";
+
+  const reportText = buildCryptoBalanceReportMessage({
+    scheduleTime: reporter.scheduleTime,
+    timeZone: reporter.timeZone,
+    generatedAt: new Date(),
+    bitmartBalances,
+    bitmartError,
+    coinstoreBalances,
+    coinstoreError,
+  });
+
+  const telegramHandler = require("./telegram-handler");
+  await telegramHandler.sendTelegramPost(botId, {
+    chatId: reporter.telegramChatId,
+    text: reportText,
+  });
+
+  bot.messageCount = (bot.messageCount || 0) + 1;
+  bot.updatedAt = Date.now();
+  botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
+
+  recordUsage({
+    userId: bot.ownerUserId || "anonymous",
+    botId: bot.id,
+    channel: "crypto-balance-reporter",
+    model: "balances",
+    inputText: `trigger:${trigger}`,
+    outputText: reportText,
+    sessionId: `crypto-balance-${bot.id}`,
+  });
+
+  return {
+    bitmart: {
+      success: bitmartResult.status === "fulfilled",
+      count: bitmartBalances.length,
+      error: bitmartError || null,
+    },
+    coinstore: {
+      success: coinstoreResult.status === "fulfilled",
+      count: coinstoreBalances.length,
+      error: coinstoreError || null,
+    },
+  };
+}
+
+function stopCryptoBalanceReporter(botId) {
+  exchangeBalanceReporters.delete(String(botId || "").trim());
+}
+
+function reporterHasAnyExchange(reporter) {
+  if (!reporter || typeof reporter !== "object") return false;
+  const hasBitmart = Boolean(String(reporter.bitmartApiKey || "").trim());
+  const hasCoinstore =
+    Boolean(String(reporter.coinstoreApiKey || "").trim()) &&
+    Boolean(String(reporter.coinstoreApiSecret || "").trim());
+  return hasBitmart || hasCoinstore;
+}
+
+function reporterIsReady(reporter) {
+  if (!reporter || typeof reporter !== "object") return false;
+  return (
+    Boolean(String(reporter.telegramChatId || "").trim()) &&
+    reporterHasAnyExchange(reporter)
+  );
+}
+
+function normalizeReporterField(config, key, fallback = "") {
+  if (Object.prototype.hasOwnProperty.call(config || {}, key)) {
+    return String(config[key] || "").trim();
+  }
+  return String(fallback || "").trim();
+}
+
+function syncReporterChannelState(bot, reporter) {
+  if (!bot || !reporter) return;
+  bot.channels = bot.channels || {};
+  bot.channels.cryptoBalanceReporter = {
+    ...(bot.channels.cryptoBalanceReporter || {}),
+    connected: true,
+    exchangeNames: ["BitMart", "Coinstore"],
+    scheduleTime: reporter.scheduleTime,
+    timeZone: reporter.timeZone,
+    telegramChatId: reporter.telegramChatId,
+    hasBitmart: Boolean(reporter.bitmartApiKey),
+    hasCoinstore:
+      Boolean(reporter.coinstoreApiKey) && Boolean(reporter.coinstoreApiSecret),
+    setupComplete: reporter.enabled,
+    connectedAt:
+      Number(bot.channels?.cryptoBalanceReporter?.connectedAt) || Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function formatReporterStatusText(reporter) {
+  const ready = reporterIsReady(reporter);
+  const missing = [];
+  if (!String(reporter.telegramChatId || "").trim()) missing.push("chat id");
+  if (!reporterHasAnyExchange(reporter))
+    missing.push("exchange API credentials");
+  const missingText = missing.length ? missing.join(" + ") : "none";
+
+  return [
+    "Reporter status:",
+    `- Ready: ${ready ? "Yes" : "No"}`,
+    `- Telegram chat id: ${reporter.telegramChatId || "(not set)"}`,
+    `- Schedule: ${reporter.scheduleTime} ${reporter.timeZone}`,
+    `- BitMart key: ${reporter.bitmartApiKey ? "set" : "not set"}`,
+    `- Coinstore key/secret: ${
+      reporter.coinstoreApiKey && reporter.coinstoreApiSecret
+        ? "set"
+        : "not set"
+    }`,
+    `- Missing: ${missingText}`,
+    "",
+    "Commands:",
+    "- /reporter status",
+    "- /reporter chat <chatId>",
+    "- /reporter schedule <HH:mm> <TimeZone>",
+    "- /reporter bitmart <apiKey>",
+    "- /reporter coinstore <apiKey> <apiSecret>",
+    "- /run",
+  ].join("\n");
+}
+
+function upsertCryptoBalanceReporter(bot, config) {
+  const existing = exchangeBalanceReporters.get(bot.id) || {};
+  const normalized = {
+    botId: bot.id,
+    enabled: false,
+    scheduleTime: normalizeDailyScheduleTime(
+      normalizeReporterField(config, "scheduleTime", existing.scheduleTime),
+    ),
+    timeZone: normalizeTimeZone(
+      normalizeReporterField(config, "timeZone", existing.timeZone),
+    ),
+    telegramChatId: normalizeReporterField(
+      config,
+      "telegramChatId",
+      existing.telegramChatId,
+    ),
+    bitmartApiKey: normalizeReporterField(
+      config,
+      "bitmartApiKey",
+      existing.bitmartApiKey,
+    ),
+    coinstoreApiKey: normalizeReporterField(
+      config,
+      "coinstoreApiKey",
+      existing.coinstoreApiKey,
+    ),
+    coinstoreApiSecret: normalizeReporterField(
+      config,
+      "coinstoreApiSecret",
+      existing.coinstoreApiSecret,
+    ),
+    lastRunDateKey: String(existing.lastRunDateKey || ""),
+    running: Boolean(existing.running),
+  };
+  normalized.enabled = reporterIsReady(normalized);
+  exchangeBalanceReporters.set(bot.id, normalized);
+  return normalized;
+}
+
+async function tickCryptoBalanceReporters() {
+  const now = new Date();
+  for (const reporter of exchangeBalanceReporters.values()) {
+    if (!reporter.enabled || reporter.running) continue;
+    if (!getBotById(reporter.botId)) {
+      stopCryptoBalanceReporter(reporter.botId);
+      continue;
+    }
+
+    const localHm = getHourMinuteInTimeZone(now, reporter.timeZone);
+    if (localHm !== reporter.scheduleTime) continue;
+
+    const dateKey = getDateKeyInTimeZone(now, reporter.timeZone);
+    if (reporter.lastRunDateKey === dateKey) continue;
+
+    reporter.lastRunDateKey = dateKey;
+    reporter.running = true;
+    runCryptoBalanceReport(reporter.botId, "schedule")
+      .catch((err) =>
+        console.error(
+          `[CryptoBalance/${reporter.botId}] Scheduled report failed:`,
+          err.message,
+        ),
+      )
+      .finally(() => {
+        reporter.running = false;
+      });
+  }
+}
+
+const cryptoReporterTickTimer = setInterval(
+  tickCryptoBalanceReporters,
+  EXCHANGE_REPORTER_TICK_MS,
+);
+if (typeof cryptoReporterTickTimer.unref === "function") {
+  cryptoReporterTickTimer.unref();
+}
+
 hydrateWebchatConfigsIntoBotStore();
 
 // GET /api/bots — list all bots
@@ -1946,6 +2856,7 @@ app.put("/api/bots/:id", (req, res) => {
 app.delete("/api/bots/:id", (req, res) => {
   if (!botsStore.has(req.params.id))
     return res.status(404).json({ error: "Bot not found" });
+  stopCryptoBalanceReporter(req.params.id);
   botsStore.delete(req.params.id);
   if (webchatConfigs.delete(req.params.id)) {
     scheduleWebchatPersist();
@@ -1953,48 +2864,32 @@ app.delete("/api/bots/:id", (req, res) => {
   res.json({ deleted: true, id: req.params.id });
 });
 
+// GET /api/bots/:id/telegram/chats — discovered telegram chats for this bot
+app.get("/api/bots/:id/telegram/chats", (req, res) => {
+  const bot = getBotOrFail(req, res);
+  if (!bot) return;
+  const telegramHandler = require("./telegram-handler");
+  const chats =
+    typeof telegramHandler.listTelegramChats === "function"
+      ? telegramHandler.listTelegramChats(bot.id)
+      : [];
+  res.json({
+    botId: bot.id,
+    count: chats.length,
+    chats,
+  });
+});
+
 // POST /api/bots/:id/channels/telegram — connect Telegram
 app.post("/api/bots/:id/channels/telegram", async (req, res) => {
-  const { token, name, model, systemPrompt, userId } = req.body;
-  let bot = botsStore.get(req.params.id);
-
-  // If the backend restarted, the in-memory botsStore might be empty.
-  // Create a temporary bot config from the payload so it can still connect.
-  if (!bot) {
-    bot = {
-      id: req.params.id,
-      name: (name && String(name).trim().slice(0, 80)) || "Bot",
-      model: normalizeBotModelLabel(model || "Llama 3"),
-      systemPrompt: sanitizeBotSystemPrompt(
-        systemPrompt,
-        name || "Bot",
-        "support",
-      ),
-      channels: {},
-      messageCount: 0,
-      active: true,
-      ownerUserId: normalizeUsageId(userId, "anonymous"),
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    botsStore.set(bot.id, bot);
-  }
+  const payload = req.body || {};
+  const { token } = payload;
+  const bot = upsertBotForChannelConnect(req.params.id, payload);
+  if (!bot) return res.status(400).json({ error: "Invalid bot id" });
 
   if (!token || !token.match(/^\d+:.{20,}$/)) {
     return res.status(400).json({ error: "Invalid Telegram bot token format" });
   }
-
-  // Keep backend bot config aligned with frontend bot config during channel connect.
-  // This prevents default/fallback prompt usage after server restarts.
-  if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
-  if (model && String(model).trim()) bot.model = normalizeBotModelLabel(model);
-  if (userId) bot.ownerUserId = normalizeUsageId(userId, "anonymous");
-  if (systemPrompt !== undefined)
-    bot.systemPrompt = sanitizeBotSystemPrompt(
-      systemPrompt,
-      bot.name,
-      bot.cat || "support",
-    );
 
   // Deploy to telegram
   const telegramHandler = require("./telegram-handler");
@@ -2055,6 +2950,452 @@ Channel Context: Telegram chat.
   console.log(`[Bot/${bot.id}] Telegram connected: ${botUrl}`);
   res.json({ connected: true, channel: "telegram", botUrl });
 });
+
+// POST /api/bots/:id/channels/social-relay — receive post from Telegram and relay to Telegram + WhatsApp groups
+app.post("/api/bots/:id/channels/social-relay", async (req, res) => {
+  const payload = req.body || {};
+  const { token, sourceChatIds, telegramTargetChatIds, whatsappGroupIds } =
+    payload;
+  const bot = upsertBotForChannelConnect(req.params.id, payload);
+  if (!bot) return res.status(400).json({ error: "Invalid bot id" });
+
+  if (!token || !token.match(/^\d+:.{20,}$/)) {
+    return res.status(400).json({ error: "Invalid Telegram bot token format" });
+  }
+
+  const sourceIds = normalizeTelegramChatIds(sourceChatIds);
+  if (!sourceIds.length) {
+    return res.status(400).json({
+      error:
+        "sourceChatIds is required (Telegram chat IDs allowed to publish).",
+    });
+  }
+
+  const telegramTargets = normalizeTelegramChatIds(telegramTargetChatIds);
+  const whatsappTargets = normalizeWhatsAppGroupIds(whatsappGroupIds);
+  if (!telegramTargets.length && !whatsappTargets.length) {
+    return res.status(400).json({
+      error:
+        "At least one target list is required: telegramTargetChatIds or whatsappGroupIds.",
+    });
+  }
+
+  const telegramHandler = require("./telegram-handler");
+  const result = await telegramHandler.startTelegramRelayBot(
+    bot.id,
+    token,
+    async (incoming) => {
+      const postText = String(incoming?.text || incoming?.caption || "").trim();
+      const hasPhoto = Boolean(incoming?.photoFileId);
+      if (!postText && !hasPhoto) {
+        return "Send post text and/or one image to publish.";
+      }
+
+      let mediaPayload = {
+        imageBuffer: null,
+        imageBase64: "",
+        imageMimeType: "",
+        imageFileName: "",
+      };
+
+      if (hasPhoto) {
+        try {
+          mediaPayload = await resolveTelegramPhotoPayload(
+            telegramHandler,
+            bot.id,
+            incoming.photoFileId,
+          );
+        } catch (err) {
+          return `Could not download photo from Telegram: ${err.message}`;
+        }
+      }
+
+      const relayConfig = bot.channels?.socialRelay || {};
+      const activeTelegramTargets = normalizeTelegramChatIds(
+        relayConfig.telegramTargetChatIds || telegramTargets,
+      );
+      const activeWhatsAppTargets = normalizeWhatsAppGroupIds(
+        relayConfig.whatsappGroupIds || whatsappTargets,
+      );
+
+      const telegramPostResult = activeTelegramTargets.length
+        ? await telegramHandler.broadcastTelegramPost(bot.id, {
+            chatIds: activeTelegramTargets,
+            text: postText,
+            imageBuffer: mediaPayload.imageBuffer,
+            imageMimeType: mediaPayload.imageMimeType,
+            imageFileName: mediaPayload.imageFileName,
+          })
+        : {
+            attempted: 0,
+            delivered: 0,
+            success: true,
+            results: [],
+          };
+
+      const whatsappPostResult = activeWhatsAppTargets.length
+        ? await WhatsApp.sendWhatsAppGroupPost({
+            groupIds: activeWhatsAppTargets,
+            text: postText,
+            imageBase64: mediaPayload.imageBase64,
+            imageMimeType: mediaPayload.imageMimeType,
+            imageFileName: mediaPayload.imageFileName,
+          })
+        : {
+            attempted: 0,
+            delivered: 0,
+            success: true,
+            results: [],
+          };
+
+      bot.messageCount = (bot.messageCount || 0) + 1;
+      bot.updatedAt = Date.now();
+      botsStore.set(bot.id, bot);
+
+      const deliverySummary = `Telegram ${telegramPostResult.delivered}/${telegramPostResult.attempted}, WhatsApp ${whatsappPostResult.delivered}/${whatsappPostResult.attempted}`;
+      recordUsage({
+        userId: bot.ownerUserId || "anonymous",
+        botId: bot.id,
+        channel: "social-relay",
+        model: "social-relay",
+        inputText: postText || "[image-only post]",
+        outputText: deliverySummary,
+        sessionId: `relay-${bot.id}-${incoming.chatId}`,
+      });
+      syncWebchatConfig(bot);
+
+      return `Posted successfully. ${deliverySummary}`;
+    },
+    {
+      allowedSourceChatIds: sourceIds,
+    },
+  );
+
+  if (!result || !result.success) {
+    return res.status(500).json({
+      error:
+        "Failed to deploy Telegram relay bot. Check token and bot permissions.",
+    });
+  }
+
+  const botUrl = `https://t.me/${result.username}?start=relay`;
+  bot.channels.telegram = {
+    connected: true,
+    token,
+    botUrl,
+    connectedAt: Date.now(),
+  };
+  bot.channels.socialRelay = {
+    connected: true,
+    mode: "social-relay",
+    sourceChatIds: sourceIds,
+    telegramTargetChatIds: telegramTargets,
+    whatsappGroupIds: whatsappTargets,
+    connectedAt: Date.now(),
+  };
+  bot.updatedAt = Date.now();
+  botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
+
+  res.json({
+    connected: true,
+    channel: "social-relay",
+    botUrl,
+    sourceChatIds: sourceIds,
+    telegramTargetChatIds: telegramTargets,
+    whatsappGroupIds: whatsappTargets,
+  });
+});
+
+// POST /api/bots/:id/channels/crypto-balance-reporter — send BitMart/Coinstore balances daily to Telegram
+app.post("/api/bots/:id/channels/crypto-balance-reporter", async (req, res) => {
+  const payload = req.body || {};
+  const setupMode =
+    payload.setupMode === true ||
+    String(payload.mode || "")
+      .trim()
+      .toLowerCase() === "setup";
+  const token = String(payload.token || "").trim();
+  const telegramChatId = String(
+    payload.telegramChatId || payload.chatId || "",
+  ).trim();
+  const bitmartApiKey = String(
+    payload.bitmartApiKey || payload.bitmart?.apiKey || "",
+  ).trim();
+  const coinstoreApiKey = String(
+    payload.coinstoreApiKey || payload.coinstore?.apiKey || "",
+  ).trim();
+  const coinstoreApiSecret = String(
+    payload.coinstoreApiSecret || payload.coinstore?.apiSecret || "",
+  ).trim();
+  const scheduleTime = normalizeDailyScheduleTime(payload.scheduleTime);
+  const timeZone = normalizeTimeZone(payload.timeZone);
+
+  if (!token || !token.match(/^\d+:.{20,}$/)) {
+    return res.status(400).json({ error: "Invalid Telegram bot token format" });
+  }
+  if (!setupMode && !telegramChatId) {
+    return res.status(400).json({ error: "telegramChatId is required" });
+  }
+  if (
+    !setupMode &&
+    !bitmartApiKey &&
+    !(coinstoreApiKey && coinstoreApiSecret)
+  ) {
+    return res.status(400).json({
+      error:
+        "Provide at least one exchange credential set: bitmartApiKey OR coinstoreApiKey + coinstoreApiSecret",
+    });
+  }
+  if (
+    (coinstoreApiKey && !coinstoreApiSecret) ||
+    (!coinstoreApiKey && coinstoreApiSecret)
+  ) {
+    return res.status(400).json({
+      error: "Coinstore requires both coinstoreApiKey and coinstoreApiSecret",
+    });
+  }
+
+  const bot = upsertBotForChannelConnect(req.params.id, payload);
+  if (!bot) return res.status(400).json({ error: "Invalid bot id" });
+
+  const telegramHandler = require("./telegram-handler");
+  const result = await telegramHandler.startTelegramBot(
+    bot.id,
+    token,
+    async (incomingText, senderId) => {
+      const rawText = String(incomingText || "").trim();
+      const text = rawText.toLowerCase();
+      const senderChatId = String(senderId || "").replace(/^tg-/, "");
+      const applyReporterPatch = (patch) => {
+        const updatedReporter = upsertCryptoBalanceReporter(bot, patch || {});
+        syncReporterChannelState(bot, updatedReporter);
+        bot.updatedAt = Date.now();
+        botsStore.set(bot.id, bot);
+        syncWebchatConfig(bot);
+        return updatedReporter;
+      };
+
+      if (text === "/run") {
+        try {
+          await runCryptoBalanceReport(bot.id, "telegram-command");
+          return "Balance report sent.";
+        } catch (err) {
+          return `Failed to send report: ${err.message}`;
+        }
+      }
+      if (text === "/chatid" || text === "/id") {
+        const chatId = senderChatId;
+        const currentReporter = exchangeBalanceReporters.get(bot.id);
+        if (!String(currentReporter?.telegramChatId || "").trim()) {
+          applyReporterPatch({ telegramChatId: chatId });
+          return (
+            `Your chat id is: ${chatId}\n` +
+            "Saved this chat id for the reporter destination."
+          );
+        }
+        return `Your chat id is: ${chatId}`;
+      }
+
+      if (text.startsWith("/reporter")) {
+        const parts = rawText.split(/\s+/).filter(Boolean);
+        const sub = String(parts[1] || "help").toLowerCase();
+        const currentReporter =
+          exchangeBalanceReporters.get(bot.id) ||
+          upsertCryptoBalanceReporter(bot, {
+            scheduleTime,
+            timeZone,
+            telegramChatId,
+            bitmartApiKey,
+            coinstoreApiKey,
+            coinstoreApiSecret,
+          });
+
+        if (sub === "help" || sub === "status") {
+          return formatReporterStatusText(currentReporter);
+        }
+
+        if (sub === "chat") {
+          const nextChatId = String(parts[2] || senderChatId).trim();
+          if (!nextChatId) {
+            return "Usage: /reporter chat <chatId>";
+          }
+          const reporter = applyReporterPatch({ telegramChatId: nextChatId });
+          return (
+            `Reporter chat id updated to: ${nextChatId}\n` +
+            formatReporterStatusText(reporter)
+          );
+        }
+
+        if (sub === "schedule") {
+          const scheduleArg = String(parts[2] || "").trim();
+          if (!/^\d{1,2}:\d{2}$/.test(scheduleArg)) {
+            return "Usage: /reporter schedule <HH:mm> <TimeZone>";
+          }
+          const tzArg = String(parts.slice(3).join(" ") || "").trim();
+          const reporter = applyReporterPatch({
+            scheduleTime: scheduleArg,
+            timeZone:
+              tzArg || currentReporter.timeZone || DEFAULT_REPORT_TIMEZONE,
+          });
+          return (
+            `Reporter schedule updated to ${reporter.scheduleTime} ${reporter.timeZone}\n` +
+            formatReporterStatusText(reporter)
+          );
+        }
+
+        if (sub === "bitmart") {
+          const key = String(parts.slice(2).join(" ") || "").trim();
+          if (!key) return "Usage: /reporter bitmart <apiKey>";
+          const reporter = applyReporterPatch({ bitmartApiKey: key });
+          return (
+            "BitMart API key updated.\n" + formatReporterStatusText(reporter)
+          );
+        }
+
+        if (sub === "coinstore") {
+          const key = String(parts[2] || "").trim();
+          const secret = String(parts.slice(3).join(" ") || "").trim();
+          if (!key || !secret) {
+            return "Usage: /reporter coinstore <apiKey> <apiSecret>";
+          }
+          const reporter = applyReporterPatch({
+            coinstoreApiKey: key,
+            coinstoreApiSecret: secret,
+          });
+          return (
+            "Coinstore API credentials updated.\n" +
+            formatReporterStatusText(reporter)
+          );
+        }
+
+        return "Unknown /reporter command.\n" + "Use: /reporter help";
+      }
+
+      const snapshot = exchangeBalanceReporters.get(bot.id);
+      if (snapshot) return formatReporterStatusText(snapshot);
+      return (
+        "Crypto balance reporter setup mode is active.\n" +
+        "Use /reporter help to configure it from Telegram."
+      );
+    },
+  );
+
+  if (!result || !result.success) {
+    return res
+      .status(500)
+      .json({ error: "Failed to deploy Telegram bot. Check your token." });
+  }
+
+  const reporter = upsertCryptoBalanceReporter(bot, {
+    scheduleTime,
+    timeZone,
+    telegramChatId,
+    bitmartApiKey,
+    coinstoreApiKey,
+    coinstoreApiSecret,
+  });
+
+  const botUrl = `https://t.me/${result.username}?start=balances`;
+  bot.channels.telegram = {
+    connected: true,
+    token,
+    botUrl,
+    connectedAt: Date.now(),
+  };
+  syncReporterChannelState(bot, reporter);
+  bot.updatedAt = Date.now();
+  botsStore.set(bot.id, bot);
+  syncWebchatConfig(bot);
+
+  res.json({
+    connected: true,
+    channel: "crypto-balance-reporter",
+    botUrl,
+    scheduleTime: reporter.scheduleTime,
+    timeZone: reporter.timeZone,
+    telegramChatId: reporter.telegramChatId,
+    setupComplete: reporter.enabled,
+    setupMode,
+    exchanges: {
+      bitmart: !!reporter.bitmartApiKey,
+      coinstore: !!reporter.coinstoreApiKey && !!reporter.coinstoreApiSecret,
+    },
+  });
+});
+
+// GET /api/bots/:id/crypto-balance-reporter — current reporter configuration
+app.get("/api/bots/:id/crypto-balance-reporter", (req, res) => {
+  const bot = getBotOrFail(req, res);
+  if (!bot) return;
+  const reporter = exchangeBalanceReporters.get(bot.id);
+  if (!reporter) {
+    return res
+      .status(404)
+      .json({ error: "Crypto balance reporter not configured" });
+  }
+  res.json({
+    botId: bot.id,
+    enabled: reporter.enabled,
+    setupComplete: reporter.enabled,
+    scheduleTime: reporter.scheduleTime,
+    timeZone: reporter.timeZone,
+    telegramChatId: reporter.telegramChatId,
+    exchanges: {
+      bitmart: !!reporter.bitmartApiKey,
+      coinstore: !!reporter.coinstoreApiKey && !!reporter.coinstoreApiSecret,
+    },
+    needs: {
+      telegramChatId: !String(reporter.telegramChatId || "").trim(),
+      exchangeCredentials: !reporterHasAnyExchange(reporter),
+    },
+    lastRunDateKey: reporter.lastRunDateKey || null,
+  });
+});
+
+// POST /api/bots/:id/crypto-balance-reporter/run — trigger immediate report delivery
+app.post("/api/bots/:id/crypto-balance-reporter/run", async (req, res) => {
+  const bot = getBotOrFail(req, res);
+  if (!bot) return;
+  const reporter = exchangeBalanceReporters.get(bot.id);
+  if (!reporter) {
+    return res
+      .status(404)
+      .json({ error: "Crypto balance reporter not configured" });
+  }
+  if (reporter.running) {
+    return res
+      .status(409)
+      .json({ error: "A balance report is already running" });
+  }
+
+  try {
+    reporter.running = true;
+    const summary = await runCryptoBalanceReport(bot.id, "manual-api");
+    res.json({ success: true, summary });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  } finally {
+    reporter.running = false;
+  }
+});
+
+// POST /api/bots/:id/channels/crypto-balance-reporter/disconnect — disable scheduled reporter
+app.post(
+  "/api/bots/:id/channels/crypto-balance-reporter/disconnect",
+  (req, res) => {
+    const bot = getBotOrFail(req, res);
+    if (!bot) return;
+    stopCryptoBalanceReporter(bot.id);
+    if (bot.channels?.cryptoBalanceReporter) {
+      bot.channels.cryptoBalanceReporter.connected = false;
+    }
+    bot.updatedAt = Date.now();
+    botsStore.set(bot.id, bot);
+    syncWebchatConfig(bot);
+    res.json({ disconnected: true, channel: "crypto-balance-reporter" });
+  },
+);
 
 // POST /api/bots/:id/channels/discord — connect Discord webhook
 app.post("/api/bots/:id/channels/discord", (req, res) => {
@@ -2374,6 +3715,34 @@ app.get("/api/marketplace", (req, res) => {
       price: 0,
       description: "Explains crypto concepts, analyzes market trends.",
     },
+    {
+      id: "social-relay-template",
+      name: "Social Relay Bot",
+      emoji: "📡",
+      category: "sales",
+      model: "Llama 3",
+      installs: 2100,
+      price: 0,
+      description:
+        "Accepts post text + image in Telegram and relays the same content to Telegram and WhatsApp groups.",
+      system:
+        "You are a social relay bot. Your primary job is to publish exactly what authorized users send (text and/or one image) to configured Telegram and WhatsApp groups. Do not rewrite content unless the user explicitly asks for editing.",
+      refUrl: "https://core.telegram.org/bots/api",
+    },
+    {
+      id: "exchange-balance-reporter-template",
+      name: "Exchange Balance Reporter",
+      emoji: "💰",
+      category: "finance",
+      model: "Llama 3",
+      installs: 980,
+      price: 0,
+      description:
+        "Connects BitMart and Coinstore APIs and sends your balances to Telegram every day at 5:30 PM.",
+      system:
+        "You are a crypto treasury reporting assistant. Keep updates concise, numeric, and suitable for daily operations reporting.",
+      refUrl: "https://openapidoc.bitmart.com/",
+    },
   ];
   const { category, q } = req.query;
   let results = TEMPLATES;
@@ -2381,7 +3750,9 @@ app.get("/api/marketplace", (req, res) => {
     results = results.filter((t) => t.category === category);
   if (q)
     results = results.filter((t) =>
-      t.name.toLowerCase().includes(q.toLowerCase()),
+      `${t.name} ${t.description || ""}`
+        .toLowerCase()
+        .includes(q.toLowerCase()),
     );
   res.json({ templates: results, count: results.length });
 });
@@ -2390,8 +3761,9 @@ app.get("/api/marketplace", (req, res) => {
 // AUTH API
 // ══════════════════════════════════════════════════════════════════════════════
 
-const usersStore = new Map(); // userId  → { id, name, email, passwordHash, createdAt }
-const authTokens = new Map(); // token   → userId
+const usersStore = new Map(); // userId  -> { id, name, email, passwordHash, createdAt }
+const authTokens = new Map(); // token   -> userId
+const adminTokens = new Map(); // token -> { createdAt }
 
 function getUserByEmail(email) {
   for (const u of usersStore.values()) {
@@ -2404,6 +3776,63 @@ function bearerToken(req) {
   const auth = req.headers["authorization"] || "";
   if (auth.startsWith("Bearer ")) return auth.slice(7).trim();
   return null;
+}
+
+function getAdminTokenFromRequest(req) {
+  const bearer = bearerToken(req);
+  if (bearer) return bearer;
+  const headerToken = String(req.headers["x-admin-token"] || "").trim();
+  return headerToken || null;
+}
+
+function isAdminTokenActive(token) {
+  if (!token || !adminTokens.has(token)) return false;
+  const session = adminTokens.get(token);
+  const createdAt = Number(session?.createdAt) || 0;
+  if (!createdAt || Date.now() - createdAt > ADMIN_SESSION_TTL_MS) {
+    adminTokens.delete(token);
+    return false;
+  }
+  return true;
+}
+
+function requireAdmin(req, res, next) {
+  const token = getAdminTokenFromRequest(req);
+  if (!isAdminTokenActive(token)) {
+    return res.status(401).json({ error: "Admin authentication required." });
+  }
+  req.adminToken = token;
+  req.adminSession = adminTokens.get(token);
+  return next();
+}
+
+async function verifyAdminPassword(password) {
+  const input = String(password || "");
+  if (!input) return false;
+
+  if (adminConfig.passwordHash) {
+    try {
+      return await bcrypt.compare(input, adminConfig.passwordHash);
+    } catch {
+      return false;
+    }
+  }
+
+  return input === DEFAULT_ADMIN_PASSWORD;
+}
+
+function isUsingDefaultAdminPassword() {
+  return !adminConfig.passwordHash;
+}
+
+async function setAdminPassword(newPassword) {
+  const nextHash = await bcrypt.hash(String(newPassword || ""), 10);
+  adminConfig.passwordHash = nextHash;
+  adminConfig.updatedAt = Date.now();
+  writeJsonFile(ADMIN_CONFIG_FILE, {
+    passwordHash: adminConfig.passwordHash,
+    updatedAt: adminConfig.updatedAt,
+  });
 }
 
 // POST /api/auth/register
@@ -2535,8 +3964,98 @@ app.put("/api/auth/me", (req, res) => {
   });
 });
 
+// POST /api/admin/login
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const password = String(req.body?.password || "");
+    if (!password) {
+      return res.status(400).json({ error: "Password is required." });
+    }
+
+    const ok = await verifyAdminPassword(password);
+    if (!ok) {
+      return res.status(401).json({ error: "Invalid admin password." });
+    }
+
+    const token = uuidv4() + "-" + uuidv4();
+    const createdAt = Date.now();
+    adminTokens.set(token, { createdAt });
+    return res.json({
+      token,
+      expiresAt: createdAt + ADMIN_SESSION_TTL_MS,
+      usingDefaultPassword: isUsingDefaultAdminPassword(),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: "Admin login failed." });
+  }
+});
+
+// GET /api/admin/me
+app.get("/api/admin/me", requireAdmin, (req, res) => {
+  const session = req.adminSession || { createdAt: Date.now() };
+  res.json({
+    authenticated: true,
+    createdAt: Number(session.createdAt) || Date.now(),
+    expiresAt: Number(session.createdAt || 0) + ADMIN_SESSION_TTL_MS,
+    usingDefaultPassword: isUsingDefaultAdminPassword(),
+  });
+});
+
+// POST /api/admin/logout
+app.post("/api/admin/logout", requireAdmin, (req, res) => {
+  if (req.adminToken) adminTokens.delete(req.adminToken);
+  res.json({ success: true });
+});
+
+// PUT /api/admin/password
+app.put("/api/admin/password", requireAdmin, async (req, res) => {
+  try {
+    const currentPassword = String(req.body?.currentPassword || "");
+    const newPassword = String(req.body?.newPassword || "");
+    if (!currentPassword || !newPassword) {
+      return res
+        .status(400)
+        .json({ error: "currentPassword and newPassword are required." });
+    }
+    if (newPassword.length < 8) {
+      return res
+        .status(400)
+        .json({ error: "New admin password must be at least 8 characters." });
+    }
+    const currentOk = await verifyAdminPassword(currentPassword);
+    if (!currentOk) {
+      return res
+        .status(401)
+        .json({ error: "Current admin password is invalid." });
+    }
+
+    await setAdminPassword(newPassword);
+    if (req.adminToken) {
+      adminTokens.set(req.adminToken, { createdAt: Date.now() });
+    }
+    return res.json({ success: true, updatedAt: adminConfig.updatedAt });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to update admin password." });
+  }
+});
+
+async function getUsageUsersSnapshot() {
+  return (await fetchAllUsageUsersFromFirestore()) || sortUsageListDescending();
+}
+
+// GET /api/admin/usage/report
+app.get("/api/admin/usage/report", requireAdmin, async (req, res) => {
+  const range = resolveUsageDateRange(req.query || {});
+  const users = await getUsageUsersSnapshot();
+  const report = buildUsageReport(users, range);
+  res.json({
+    ...report,
+    source: firestoreDb ? "firestore" : "local",
+  });
+});
+
 // GET /api/usage/overview
-app.get("/api/usage/overview", async (req, res) => {
+app.get("/api/usage/overview", requireAdmin, async (req, res) => {
   const users =
     (await fetchAllUsageUsersFromFirestore()) || sortUsageListDescending();
   const totals = users.reduce(
@@ -2562,7 +4081,7 @@ app.get("/api/usage/overview", async (req, res) => {
 });
 
 // GET /api/usage/users
-app.get("/api/usage/users", async (req, res) => {
+app.get("/api/usage/users", requireAdmin, async (req, res) => {
   const limitRaw = parseInt(req.query.limit, 10);
   const limit = Number.isFinite(limitRaw)
     ? Math.min(500, Math.max(1, limitRaw))
@@ -2579,7 +4098,7 @@ app.get("/api/usage/users", async (req, res) => {
 });
 
 // GET /api/usage/users/:userId
-app.get("/api/usage/users/:userId", async (req, res) => {
+app.get("/api/usage/users/:userId", requireAdmin, async (req, res) => {
   const userId = String(req.params.userId || "").trim();
   if (!userId) return res.status(400).json({ error: "userId is required" });
   const usage =

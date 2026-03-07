@@ -1,4 +1,4 @@
-const { Client, LocalAuth } = require("whatsapp-web.js");
+const { Client, LocalAuth, MessageMedia } = require("whatsapp-web.js");
 const qrcode = require("qrcode");
 const path = require("path");
 const fs = require("fs");
@@ -181,6 +181,120 @@ function getWAStatus() {
   };
 }
 
+function normalizeWhatsAppGroupIds(rawIds) {
+  const list = Array.isArray(rawIds)
+    ? rawIds
+    : typeof rawIds === "string"
+      ? rawIds.split(/[,\n]/g)
+      : [];
+
+  return list
+    .map((id) => String(id || "").trim())
+    .filter(Boolean)
+    .map((id) => (id.includes("@") ? id : `${id}@g.us`));
+}
+
+async function listWhatsAppGroups() {
+  if (!client || status !== "connected") return [];
+  if (typeof client.getChats !== "function") return [];
+
+  const chats = await client.getChats();
+  const rows = Array.isArray(chats) ? chats : [];
+
+  return rows
+    .filter((chat) => chat && chat.isGroup)
+    .map((chat) => {
+      const rawId =
+        typeof chat.id === "object"
+          ? chat.id?._serialized || chat.id?.user || ""
+          : chat.id;
+      const id = String(rawId || "").trim();
+      return {
+        id,
+        name: String(chat.name || chat.formattedTitle || id).trim() || id,
+      };
+    })
+    .filter((row) => row.id)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function sendWhatsAppGroupPost(post = {}) {
+  const groupIds = normalizeWhatsAppGroupIds(post.groupIds);
+  const text = String(post.text || "").trim();
+  const imageBase64 = String(post.imageBase64 || "").trim();
+  const imageMimeType = String(post.imageMimeType || "").trim() || "image/jpeg";
+  const imageFileName =
+    String(post.imageFileName || "").trim() || "post-image.jpg";
+
+  if (!groupIds.length) {
+    return {
+      success: false,
+      attempted: 0,
+      delivered: 0,
+      results: [],
+      error: "No WhatsApp group ids configured",
+    };
+  }
+
+  if (!client || status !== "connected") {
+    return {
+      success: false,
+      attempted: groupIds.length,
+      delivered: 0,
+      results: groupIds.map((chatId) => ({
+        chatId,
+        success: false,
+        error: "WhatsApp client is not connected",
+      })),
+      error: "WhatsApp client is not connected",
+    };
+  }
+
+  if (!text && !imageBase64) {
+    return {
+      success: false,
+      attempted: groupIds.length,
+      delivered: 0,
+      results: groupIds.map((chatId) => ({
+        chatId,
+        success: false,
+        error: "Post must include text or image",
+      })),
+      error: "Post must include text or image",
+    };
+  }
+
+  const media = imageBase64
+    ? new MessageMedia(imageMimeType, imageBase64, imageFileName)
+    : null;
+  const results = [];
+
+  for (const chatId of groupIds) {
+    try {
+      if (media) {
+        if (text) {
+          await client.sendMessage(chatId, media, { caption: text });
+        } else {
+          await client.sendMessage(chatId, media);
+        }
+      } else {
+        await client.sendMessage(chatId, text);
+      }
+      results.push({ chatId, success: true });
+    } catch (err) {
+      results.push({ chatId, success: false, error: err.message });
+    }
+  }
+
+  const delivered = results.filter((item) => item.success).length;
+  return {
+    success: delivered === groupIds.length,
+    attempted: groupIds.length,
+    delivered,
+    results,
+  };
+}
+
 async function logoutWhatsApp() {
   if (client) {
     try {
@@ -216,5 +330,7 @@ module.exports = {
   getWAStatus,
   logoutWhatsApp,
   requestPairingCode,
+  listWhatsAppGroups,
+  sendWhatsAppGroupPost,
   getWANumber: () => (client && client.info ? client.info.wid.user : null),
 };

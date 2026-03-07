@@ -7,7 +7,6 @@
   const ds = script.dataset || {};
   const botId = String(ds.botId || "").trim();
   if (!botId) {
-    // eslint-disable-next-line no-console
     console.error("[SharpWidget] Missing data-bot-id.");
     return;
   }

@@ -2715,7 +2715,14 @@
         await BotStore.save(bot);
         showToast("Bot saved! Redirecting to channels…", "success", "🚀");
         setTimeout(() => {
-          window.location.href = "channels.html?id=" + bot.id;
+          const channelParams = new URLSearchParams({
+            id: bot.id,
+            name: String(bot.name || ""),
+            model: String(bot.model || ""),
+            cat: String(bot.cat || ""),
+            emoji: String(bot.emoji || ""),
+          });
+          window.location.href = "channels.html?" + channelParams.toString();
         }, 1200);
       }
       window.launchBot = launchBot;

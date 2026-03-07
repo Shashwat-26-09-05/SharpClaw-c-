@@ -36,10 +36,13 @@ In short, this project is an AI bot platform that combines bot configuration, mo
 - `POST /api/image`: image generation with provider fallback
 - `POST /api/wallet/verify`: Solana signature verification
 - `/api/bots*`: bot CRUD and channel connect endpoints
+- `POST /api/bots/:id/channels/social-relay`: relay incoming Telegram post text/image to Telegram and WhatsApp groups
+- `POST /api/bots/:id/channels/crypto-balance-reporter`: send BitMart/Coinstore balances daily to Telegram
 - `POST /api/bots/:id/channels/webchat`: enable embeddable web widget
 - `POST /api/bots/:id/webchat/message`: website widget runtime chat endpoint
 - `/api/auth*`: register/login/logout/profile endpoints
-- `/api/usage*`: per-user usage overview and breakdown APIs
+- `/api/admin*`: admin login/session, password management, and analytics report APIs
+- `/api/usage*`: legacy usage endpoints (admin-auth required)
 - `/api/config/firebase`: serves Firebase web config from env vars
 
 ## Quick Start
@@ -48,7 +51,7 @@ In short, this project is an AI bot platform that combines bot configuration, mo
 
 ```bash
 git clone https://github.com/SharpEconomy/SharpClaw.git
-cd Sidd-AiDemo
+cd SharpClaw
 ```
 
 1. Install dependencies:
@@ -83,7 +86,7 @@ All values below go into root `.env`.
 4. Copy the key and set:
 
 ```env
-OPENAI_API_KEY=sk-......
+OPENAI_API_KEY=sk-...
 ```
 
 ### ANTHROPIC_API_KEY
@@ -329,6 +332,16 @@ PORT=3001
 
 If `3001` is occupied, set another free port (for example `3002`).
 
+### ADMIN_PASSWORD (Optional)
+
+Default admin login password is `admin123`. You can override it at boot:
+
+```env
+ADMIN_PASSWORD=your-initial-admin-password
+```
+
+Admin can later rotate password from the **Usage/Admin** page itself.
+
 ### FRONTEND_ORIGIN
 
 Set the URL where your frontend is served from.
@@ -375,6 +388,30 @@ npm start
 - `http://localhost:3001/api/config/firebase`
 
 If any Firebase env key is missing, `/api/config/firebase` returns `503` with missing key names.
+
+---
+
+## Admin Usage Analytics
+
+`/usage.html` is now an admin-only analytics console.
+
+### Access flow
+
+1. Open `/usage.html`
+2. Login with admin password (`admin123` by default unless overridden)
+3. View filtered report with:
+
+- Last 7 Days
+- Last Week
+- Last Month
+- Custom Range
+
+### Security model
+
+- `/api/admin/login` creates admin session token
+- `/api/admin/me`, `/api/admin/password`, `/api/admin/usage/report` require admin token
+- `/api/usage/*` is blocked for non-admin callers
+- Admin password can be changed in-app from `/usage.html`
 
 ---
 

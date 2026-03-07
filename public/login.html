@@ -834,10 +834,30 @@
         getDoc,
       } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
+      const loginParams = new URLSearchParams(window.location.search);
+      function resolvePostAuthRedirect() {
+        const next = String(loginParams.get("next") || "").trim();
+        if (!next) return "dashboard.html";
+        try {
+          const url = new URL(next, window.location.origin);
+          if (url.origin !== window.location.origin) return "dashboard.html";
+          if (!/\.html$/i.test(url.pathname)) return "dashboard.html";
+          return `${url.pathname.replace(/^\/+/, "")}${url.search}${url.hash}`;
+        } catch {
+          return "dashboard.html";
+        }
+      }
+      const POST_AUTH_REDIRECT = resolvePostAuthRedirect();
+      function goAfterAuth(delayMs = 0) {
+        setTimeout(() => {
+          window.location.href = POST_AUTH_REDIRECT;
+        }, delayMs);
+      }
+
       // ── Auth Guard: If already logged in, go to dashboard ──
       onAuthStateChanged(auth, (user) => {
         if (user) {
-          window.location.href = "dashboard.html";
+          goAfterAuth(0);
         }
       });
 
@@ -949,7 +969,7 @@
           console.log("[Auth] Attempting sign in for:", email);
           await signInWithEmailAndPassword(auth, email, password);
           console.log("[Auth] Sign in successful. Waiting for redirect...");
-          window.location.href = "dashboard.html";
+          goAfterAuth(0);
         } catch (err) {
           console.error("[Auth Error]", err);
           showAlert(
@@ -999,7 +1019,7 @@
             );
           }
           showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
-          setTimeout(() => (window.location.href = "dashboard.html"), 1000);
+          goAfterAuth(1000);
         } catch (err) {
           showAlert(
             "registerAlert",
@@ -1033,7 +1053,7 @@
             );
           }
           showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
-          setTimeout(() => (window.location.href = "dashboard.html"), 1000);
+          goAfterAuth(1000);
         } catch (err) {
           showToast(err.message.replace("Firebase: ", ""), "error", "⚠️");
         }
@@ -1133,7 +1153,7 @@
               );
             }
             showToast("Success! Redirecting...", "success", "🚀");
-            setTimeout(() => (window.location.href = "dashboard.html"), 1000);
+            goAfterAuth(1000);
           } catch (err) {
             showAlert(alertId, "Invalid code. Try again.", "error");
             setLoading(btnId, spinnerId, textId, false, "Verify Code →");

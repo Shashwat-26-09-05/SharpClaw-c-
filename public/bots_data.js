@@ -138,4 +138,35 @@ for (let c of categories) {
   }
 }
 
-export const MARKETPLACE_TEMPLATES = bots;
+const FEATURED_TEMPLATES = [
+  {
+    id: "social-relay-template",
+    name: "Social Relay Bot",
+    emoji: "\uD83D\uDCE1",
+    category: "sales",
+    model: "Llama 3",
+    installs: 2100,
+    price: 0,
+    description:
+      "Receive post text + image in Telegram and relay to Telegram + WhatsApp groups.",
+    system:
+      "You are a social relay bot. Your primary job is to publish exactly what authorized users send (text and/or one image) to configured Telegram and WhatsApp groups. Do not rewrite content unless the user explicitly asks for editing.",
+    refUrl: "https://core.telegram.org/bots/api",
+  },
+  {
+    id: "exchange-balance-reporter-template",
+    name: "Exchange Balance Reporter",
+    emoji: "\uD83D\uDCB0",
+    category: "finance",
+    model: "Llama 3",
+    installs: 980,
+    price: 0,
+    description:
+      "Connects BitMart and Coinstore APIs and sends your balances to Telegram every day at 5:30 PM.",
+    system:
+      "You are a crypto treasury reporting assistant. Keep updates concise, numeric, and suitable for daily operations reporting.",
+    refUrl: "https://openapidoc.bitmart.com/",
+  },
+];
+
+export const MARKETPLACE_TEMPLATES = [...FEATURED_TEMPLATES, ...bots];

@@ -5,21 +5,15 @@ import {
   getDocs,
   getDoc,
   setDoc,
-  updateDoc,
   deleteDoc,
   query,
   where,
-  orderBy,
-  onSnapshot,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import {
   onAuthStateChanged,
   signOut,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { MARKETPLACE_TEMPLATES } from "./bots_data.js";
-
-const API_BASE =
-  window.location.protocol === "file:" ? "http://localhost:3001/api" : "/api";
 
 function isFirestorePermissionError(err) {
   if (!err) return false;
@@ -73,16 +67,19 @@ function defaultPromptForBot({ name, cat }) {
 
 // ─── Bot Store (Firestore) ───────────────────────────────────
 const BotStore = {
+  lastGetError: null,
+
   async getAll() {
     if (!auth.currentUser) return [];
     try {
       const q = query(
         collection(db, "bots"),
         where("userId", "==", auth.currentUser.uid),
-        orderBy("createdAt", "desc"),
       );
       const snapshot = await getDocs(q);
-      return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+      return snapshot.docs
+        .map((d) => ({ ...d.data(), id: d.id }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     } catch (e) {
       console.error("[BotStore] getAll failed:", e);
       return [];
@@ -90,11 +87,40 @@ const BotStore = {
   },
 
   async get(id) {
+    const safeId = String(id || "").trim();
+    this.lastGetError = null;
+    if (!safeId) {
+      this.lastGetError = { code: "invalid-id", message: "Missing bot id" };
+      return null;
+    }
+
     try {
-      const docRef = doc(db, "bots", id);
+      const docRef = doc(db, "bots", safeId);
       const snap = await getDoc(docRef);
-      return snap.exists() ? { ...snap.data(), id: snap.id } : null;
+      if (snap.exists()) return { ...snap.data(), id: snap.id };
+
+      // Fallback for legacy/misaligned data paths: scan the signed-in user's bots.
+      if (!auth.currentUser) return null;
+      const byOwnerQuery = query(
+        collection(db, "bots"),
+        where("userId", "==", auth.currentUser.uid),
+      );
+      const byOwnerSnapshot = await getDocs(byOwnerQuery);
+      const ownerDoc = byOwnerSnapshot.docs.find(
+        (d) => d.id === safeId || String(d.data()?.id || "").trim() === safeId,
+      );
+      if (ownerDoc) return { ...ownerDoc.data(), id: ownerDoc.id };
+      this.lastGetError = {
+        code: "not-found",
+        message: "No bot found for this id",
+      };
+      return null;
     } catch (e) {
+      console.error("[BotStore] get failed:", e);
+      this.lastGetError = {
+        code: String(e?.code || "read-failed"),
+        message: String(e?.message || "Failed to read bot"),
+      };
       return null;
     }
   },
@@ -274,15 +300,20 @@ function getActivePage() {
 function renderNav() {
   const active = getActivePage();
   const user = auth.currentUser;
+  const hasAdminSession = Boolean(
+    window.localStorage && localStorage.getItem("sharp_admin_token"),
+  );
 
   const links = [
     { href: "index.html", label: "Home" },
     { href: "dashboard.html", label: "Dashboard" },
-    { href: "usage.html", label: "Usage" },
     { href: "pricing.html", label: "Pricing" },
     { href: "marketplace.html", label: "Marketplace" },
     { href: "sharp-token.html", label: "$Sharp", isPill: true },
   ];
+  if (hasAdminSession) {
+    links.splice(2, 0, { href: "usage.html", label: "Admin" });
+  }
 
   const navLinksHtml = links
     .map((l) => {
@@ -417,6 +448,10 @@ function toggleProfileDropdown() {
 
 async function handleLogout() {
   try {
+    if (window.localStorage) {
+      localStorage.removeItem("sharp_admin_token");
+      localStorage.removeItem("sharp_admin_expires_at");
+    }
     await signOut(auth);
     window.location.href = "login.html";
   } catch (e) {
@@ -463,18 +498,6 @@ function relativeTime(date) {
   return new Date(date).toLocaleDateString();
 }
 
-const MODEL_OPTIONS = [
-  { id: "gpt-4o", name: "GPT-4o (Omni)", provider: "OpenAI", icon: "⚡" },
-  {
-    id: "claude-3-5",
-    name: "Claude 3.5 Sonnet",
-    provider: "Anthropic",
-    icon: "🎭",
-  },
-  { id: "gemini-1-5", name: "Gemini 1.5 Pro", provider: "Google", icon: "♊" },
-  { id: "llama-3", name: "Llama 3 (70B)", provider: "Groq", icon: "🦙" },
-];
-
 function getChannelMeta(id) {
   const metas = {
     web: { name: "Web Widget", icon: "🌐", color: "#6366f1" },
@@ -497,7 +520,6 @@ window.showToast = showToast;
 window.copyToClipboard = copyToClipboard;
 window.relativeTime = relativeTime;
 window.getChannelMeta = getChannelMeta;
-window.BotStore = BotStore;
 window.UserStore = UserStore;
 window.SharpDBTest = SharpDBTest;
 

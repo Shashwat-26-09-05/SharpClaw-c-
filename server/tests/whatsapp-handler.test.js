@@ -1,6 +1,11 @@
 const clientInstances = [];
 
 const mockLocalAuth = jest.fn((opts) => ({ ...opts }));
+const mockMessageMedia = jest.fn((mime, data, filename) => ({
+  mimetype: mime,
+  data,
+  filename,
+}));
 
 const mockClient = jest.fn((opts) => {
   const handlers = {};
@@ -20,6 +25,7 @@ const mockClient = jest.fn((opts) => {
     logout: jest.fn().mockResolvedValue(true),
     requestPairingCode: jest.fn().mockResolvedValue("654321"),
     sendMessage: jest.fn().mockResolvedValue(true),
+    getChats: jest.fn().mockResolvedValue([]),
   };
   client.__handlers = handlers;
   clientInstances.push(client);
@@ -38,6 +44,7 @@ const mockFs = {
 jest.mock("whatsapp-web.js", () => ({
   Client: mockClient,
   LocalAuth: mockLocalAuth,
+  MessageMedia: mockMessageMedia,
 }));
 
 jest.mock("qrcode", () => mockQrcode);
@@ -176,5 +183,82 @@ describe("whatsapp-handler unit tests", () => {
 
   test("getWANumber returns null when disconnected", () => {
     expect(whatsappHandler.getWANumber()).toBeNull();
+  });
+
+  test("sendWhatsAppGroupPost returns disconnected error when client is offline", async () => {
+    const result = await whatsappHandler.sendWhatsAppGroupPost({
+      groupIds: ["123456789@g.us"],
+      text: "Hello",
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/not connected/i);
+  });
+
+  test("sendWhatsAppGroupPost sends media + caption to configured groups", async () => {
+    await whatsappHandler.initWhatsApp(jest.fn());
+    const client = clientInstances[0];
+    await client.__handlers.ready();
+
+    const result = await whatsappHandler.sendWhatsAppGroupPost({
+      groupIds: ["12345", "67890@g.us"],
+      text: "Promo text",
+      imageBase64: "aGVsbG8=",
+      imageMimeType: "image/png",
+      imageFileName: "promo.png",
+    });
+
+    expect(mockMessageMedia).toHaveBeenCalledWith(
+      "image/png",
+      "aGVsbG8=",
+      "promo.png",
+    );
+    expect(client.sendMessage).toHaveBeenCalledWith(
+      "12345@g.us",
+      expect.any(Object),
+      { caption: "Promo text" },
+    );
+    expect(client.sendMessage).toHaveBeenCalledWith(
+      "67890@g.us",
+      expect.any(Object),
+      { caption: "Promo text" },
+    );
+    expect(result.attempted).toBe(2);
+    expect(result.delivered).toBe(2);
+    expect(result.success).toBe(true);
+  });
+
+  test("listWhatsAppGroups returns [] while disconnected", async () => {
+    const groups = await whatsappHandler.listWhatsAppGroups();
+    expect(groups).toEqual([]);
+  });
+
+  test("listWhatsAppGroups returns normalized group rows when connected", async () => {
+    await whatsappHandler.initWhatsApp(jest.fn());
+    const client = clientInstances[0];
+    await client.__handlers.ready();
+    client.getChats.mockResolvedValueOnce([
+      {
+        isGroup: true,
+        id: { _serialized: "120363000000000001@g.us" },
+        name: "Ops Room",
+      },
+      {
+        isGroup: false,
+        id: { _serialized: "15550000000@c.us" },
+        name: "DM",
+      },
+      {
+        isGroup: true,
+        id: { _serialized: "120363000000000002@g.us" },
+        formattedTitle: "Marketing",
+      },
+    ]);
+
+    const groups = await whatsappHandler.listWhatsAppGroups();
+    expect(groups).toEqual([
+      { id: "120363000000000002@g.us", name: "Marketing" },
+      { id: "120363000000000001@g.us", name: "Ops Room" },
+    ]);
   });
 });

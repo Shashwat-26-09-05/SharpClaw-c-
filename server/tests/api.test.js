@@ -17,14 +17,21 @@ process.env.FIREBASE_MEASUREMENT_ID =
 jest.mock("../whatsapp-handler", () => ({
   initWhatsApp: jest.fn(),
   getWAStatus: jest.fn(),
+  listWhatsAppGroups: jest.fn(),
   getQrDataURL: jest.fn(),
   requestPairingCode: jest.fn(),
   logoutWhatsApp: jest.fn(),
+  sendWhatsAppGroupPost: jest.fn(),
   getWANumber: jest.fn(),
 }));
 
 jest.mock("../telegram-handler", () => ({
   startTelegramBot: jest.fn(),
+  startTelegramRelayBot: jest.fn(),
+  broadcastTelegramPost: jest.fn(),
+  sendTelegramPost: jest.fn(),
+  getTelegramFileLink: jest.fn(),
+  listTelegramChats: jest.fn(),
   stopTelegramBot: jest.fn(),
 }));
 
@@ -41,6 +48,22 @@ function uniqEmail(prefix = "user") {
 
 function uniqId(prefix = "id") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function loginAdmin(appRef = app, password = "admin123") {
+  const res = await request(appRef).post("/api/admin/login").send({ password });
+  return res;
+}
+
+async function getAdminToken(appRef = app, password = "admin123") {
+  const res = await loginAdmin(appRef, password);
+  expect(res.statusCode).toBe(200);
+  expect(typeof res.body.token).toBe("string");
+  return res.body.token;
+}
+
+function withBearer(token) {
+  return { Authorization: `Bearer ${token}` };
 }
 
 function withTemporaryEnv(overrides, fn) {
@@ -162,21 +185,48 @@ function loadIsolatedServerWithFirestore({
   return { ...isolatedServer, adminMock };
 }
 
+function seedDefaultChannelMocks() {
+  WhatsApp.getWAStatus.mockReturnValue({
+    status: "disconnected",
+    pairingCode: null,
+    number: null,
+  });
+  WhatsApp.getQrDataURL.mockResolvedValue(null);
+  WhatsApp.listWhatsAppGroups.mockResolvedValue([]);
+  WhatsApp.requestPairingCode.mockResolvedValue({ code: "123456" });
+  WhatsApp.logoutWhatsApp.mockResolvedValue(true);
+  WhatsApp.sendWhatsAppGroupPost.mockResolvedValue({
+    success: true,
+    attempted: 0,
+    delivered: 0,
+    results: [],
+  });
+
+  telegramHandler.startTelegramBot.mockResolvedValue({
+    success: true,
+    username: "test_bot",
+  });
+  telegramHandler.startTelegramRelayBot.mockResolvedValue({
+    success: true,
+    username: "test_relay_bot",
+  });
+  telegramHandler.broadcastTelegramPost.mockResolvedValue({
+    success: true,
+    attempted: 0,
+    delivered: 0,
+    results: [],
+  });
+  telegramHandler.sendTelegramPost.mockResolvedValue({ ok: true });
+  telegramHandler.getTelegramFileLink.mockResolvedValue(
+    "https://api.telegram.org/file/bot123/image.jpg",
+  );
+  telegramHandler.listTelegramChats.mockReturnValue([]);
+}
+
 describe("Sharp AI API", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    WhatsApp.getWAStatus.mockReturnValue({
-      status: "disconnected",
-      pairingCode: null,
-      number: null,
-    });
-    WhatsApp.getQrDataURL.mockResolvedValue(null);
-    WhatsApp.requestPairingCode.mockResolvedValue({ code: "123456" });
-    WhatsApp.logoutWhatsApp.mockResolvedValue(true);
-    telegramHandler.startTelegramBot.mockResolvedValue({
-      success: true,
-      username: "test_bot",
-    });
+    seedDefaultChannelMocks();
   });
 
   describe("Health and Config", () => {
@@ -316,6 +366,36 @@ describe("Sharp AI API", () => {
       expect(res.statusCode).toBe(200);
       expect(res.body.status).toBe("connected");
       expect(res.body.number).toBe("12345");
+    });
+
+    test("GET /api/whatsapp/groups returns empty list when disconnected", async () => {
+      WhatsApp.getWAStatus.mockReturnValue({
+        status: "disconnected",
+        pairingCode: null,
+        number: null,
+      });
+      const res = await request(app).get("/api/whatsapp/groups");
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(false);
+      expect(Array.isArray(res.body.groups)).toBe(true);
+      expect(res.body.groups.length).toBe(0);
+    });
+
+    test("GET /api/whatsapp/groups returns discovered groups when connected", async () => {
+      WhatsApp.getWAStatus.mockReturnValue({
+        status: "connected",
+        pairingCode: null,
+        number: "12345",
+      });
+      WhatsApp.listWhatsAppGroups.mockResolvedValue([
+        { id: "1203@g.us", name: "Alpha Group" },
+        { id: "1204@g.us", name: "Beta Group" },
+      ]);
+      const res = await request(app).get("/api/whatsapp/groups");
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.count).toBe(2);
+      expect(res.body.groups[0].id).toBe("1203@g.us");
     });
 
     test("GET /api/whatsapp/qr returns 404 when QR is unavailable", async () => {
@@ -472,6 +552,26 @@ describe("Sharp AI API", () => {
       expect(res.body.id).toBe(botId);
     });
 
+    test("GET /api/bots/:id/telegram/chats returns discovered chats", async () => {
+      telegramHandler.listTelegramChats.mockReturnValue([
+        {
+          id: "-100123",
+          title: "Announcements",
+          type: "supergroup",
+          username: "",
+          isGroup: true,
+          lastSeenAt: Date.now(),
+        },
+      ]);
+
+      const res = await request(app).get(`/api/bots/${botId}/telegram/chats`);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.botId).toBe(botId);
+      expect(res.body.count).toBe(1);
+      expect(res.body.chats[0].id).toBe("-100123");
+      expect(telegramHandler.listTelegramChats).toHaveBeenCalledWith(botId);
+    });
+
     test("PUT /api/bots/:id updates allowed fields", async () => {
       const res = await request(app).put(`/api/bots/${botId}`).send({
         name: "Renamed Bot",
@@ -540,6 +640,155 @@ describe("Sharp AI API", () => {
 
       expect(res.statusCode).toBe(500);
       expect(res.body.error).toMatch(/Failed to deploy Telegram bot/i);
+    });
+
+    test("POST /api/bots/:id/channels/social-relay validates source chat IDs", async () => {
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/social-relay`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          telegramTargetChatIds: ["-1001234567890"],
+        });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error).toMatch(/sourceChatIds/i);
+    });
+
+    test("POST /api/bots/:id/channels/social-relay connects relay bot", async () => {
+      telegramHandler.startTelegramRelayBot.mockResolvedValue({
+        success: true,
+        username: "sharp_relay_bot",
+      });
+
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/social-relay`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          sourceChatIds: ["123456789"],
+          telegramTargetChatIds: ["-1001234567890"],
+          whatsappGroupIds: ["120363000000000000@g.us"],
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.channel).toBe("social-relay");
+      expect(res.body.botUrl).toContain("https://t.me/sharp_relay_bot");
+      expect(telegramHandler.startTelegramRelayBot).toHaveBeenCalledTimes(1);
+    });
+
+    test("POST /api/bots/:id/channels/crypto-balance-reporter validates telegramChatId", async () => {
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/crypto-balance-reporter`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          bitmartApiKey: "bitmart-key",
+        });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error).toMatch(/telegramChatId/i);
+    });
+
+    test("POST /api/bots/:id/channels/crypto-balance-reporter supports setupMode without chat or exchange creds", async () => {
+      telegramHandler.startTelegramBot.mockResolvedValue({
+        success: true,
+        username: "balance_report_bot",
+      });
+
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/crypto-balance-reporter`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          setupMode: true,
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.setupMode).toBe(true);
+      expect(res.body.setupComplete).toBe(false);
+    });
+
+    test("POST /api/bots/:id/channels/crypto-balance-reporter connects reporter bot", async () => {
+      telegramHandler.startTelegramBot.mockResolvedValue({
+        success: true,
+        username: "balance_report_bot",
+      });
+
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channels/crypto-balance-reporter`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          telegramChatId: "123456789",
+          scheduleTime: "17:30",
+          timeZone: "Asia/Kolkata",
+          bitmartApiKey: "bitmart-key",
+          coinstoreApiKey: "coinstore-key",
+          coinstoreApiSecret: "coinstore-secret",
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.channel).toBe("crypto-balance-reporter");
+      expect(res.body.botUrl).toContain("https://t.me/balance_report_bot");
+      expect(telegramHandler.startTelegramBot).toHaveBeenCalledTimes(1);
+    });
+
+    test("POST /api/bots/:id/crypto-balance-reporter/run sends immediate report", async () => {
+      telegramHandler.startTelegramBot.mockResolvedValue({
+        success: true,
+        username: "balance_report_bot",
+      });
+
+      const connect = await request(app)
+        .post(`/api/bots/${botId}/channels/crypto-balance-reporter`)
+        .send({
+          token: "1234567890:abcdefghijklmnopqrstuvwxyz12345",
+          telegramChatId: "123456789",
+          bitmartApiKey: "bitmart-key",
+          coinstoreApiKey: "coinstore-key",
+          coinstoreApiSecret: "coinstore-secret",
+        });
+      expect(connect.statusCode).toBe(200);
+
+      const previousFetch = global.fetch;
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              code: 1000,
+              data: {
+                wallet: [
+                  { id: "USDT", available: "10.5", frozen: "1.5" },
+                  { id: "BTC", available: "0.1", frozen: "0" },
+                ],
+              },
+            }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              code: "0",
+              data: [
+                { currency: "USDT", typeName: "AVAILABLE", balance: "3.2" },
+                { currency: "USDT", typeName: "FROZEN", balance: "0.4" },
+              ],
+            }),
+        });
+
+      try {
+        const runRes = await request(app).post(
+          `/api/bots/${botId}/crypto-balance-reporter/run`,
+        );
+        expect(runRes.statusCode).toBe(200);
+        expect(runRes.body.success).toBe(true);
+        expect(telegramHandler.sendTelegramPost).toHaveBeenCalledTimes(1);
+      } finally {
+        global.fetch = previousFetch;
+      }
     });
 
     test("POST /api/bots/:id/channels/discord validates webhook URL", async () => {
@@ -611,9 +860,9 @@ describe("Sharp AI API", () => {
       expect(typeof msg.body.reply).toBe("string");
       expect(msg.body.sessionId).toMatch(/^webchat-/);
 
-      const usage = await request(app).get(
-        `/api/usage/users/${encodeURIComponent(usageUserId)}`,
-      );
+      const usage = await request(app)
+        .get(`/api/usage/users/${encodeURIComponent(usageUserId)}`)
+        .set(withBearer(await getAdminToken(app, "admin123")));
       expect(usage.statusCode).toBe(200);
       expect(usage.body.userId).toBe(usageUserId);
       expect(usage.body.totalMessages).toBeGreaterThanOrEqual(1);
@@ -695,6 +944,28 @@ describe("Sharp AI API", () => {
       expect(res.statusCode).toBe(200);
       expect(res.body.templates.length).toBeGreaterThan(0);
       expect(res.body.templates.some((t) => /code/i.test(t.name))).toBe(true);
+    });
+
+    test("GET /api/marketplace includes social relay template", async () => {
+      const res = await request(app)
+        .get("/api/marketplace")
+        .query({ q: "social relay" });
+      expect(res.statusCode).toBe(200);
+      expect(
+        res.body.templates.some((t) => t.id === "social-relay-template"),
+      ).toBe(true);
+    });
+
+    test("GET /api/marketplace includes exchange balance reporter template", async () => {
+      const res = await request(app)
+        .get("/api/marketplace")
+        .query({ q: "coinstore" });
+      expect(res.statusCode).toBe(200);
+      expect(
+        res.body.templates.some(
+          (t) => t.id === "exchange-balance-reporter-template",
+        ),
+      ).toBe(true);
     });
   });
 
@@ -815,9 +1086,91 @@ describe("Sharp AI API", () => {
     });
   });
 
+  describe("Admin APIs", () => {
+    test("POST /api/admin/login rejects invalid password", async () => {
+      const res = await request(app)
+        .post("/api/admin/login")
+        .send({ password: "wrong-password" });
+      expect(res.statusCode).toBe(401);
+    });
+
+    test("POST /api/admin/login accepts default password", async () => {
+      const token = await getAdminToken(app, "admin123");
+      expect(token.length).toBeGreaterThan(20);
+    });
+
+    test("GET /api/admin/me requires admin auth", async () => {
+      const res = await request(app).get("/api/admin/me");
+      expect(res.statusCode).toBe(401);
+    });
+
+    test("GET /api/admin/me returns admin session details", async () => {
+      const adminToken = await getAdminToken(app, "admin123");
+      const res = await request(app)
+        .get("/api/admin/me")
+        .set(withBearer(adminToken));
+      expect(res.statusCode).toBe(200);
+      expect(res.body.authenticated).toBe(true);
+    });
+
+    test("PUT /api/admin/password updates admin password", async () => {
+      const adminToken = await getAdminToken(app, "admin123");
+      const newPassword = "admin12345";
+      const update = await request(app)
+        .put("/api/admin/password")
+        .set(withBearer(adminToken))
+        .send({
+          currentPassword: "admin123",
+          newPassword,
+        });
+
+      expect(update.statusCode).toBe(200);
+      expect(update.body.success).toBe(true);
+
+      const oldLogin = await loginAdmin(app, "admin123");
+      expect(oldLogin.statusCode).toBe(401);
+
+      const newToken = await getAdminToken(app, newPassword);
+
+      const rollback = await request(app)
+        .put("/api/admin/password")
+        .set(withBearer(newToken))
+        .send({
+          currentPassword: newPassword,
+          newPassword: "admin123",
+        });
+      expect(rollback.statusCode).toBe(200);
+    });
+
+    test("GET /api/admin/usage/report returns filtered report", async () => {
+      const adminToken = await getAdminToken(app, "admin123");
+      const res = await request(app)
+        .get("/api/admin/usage/report?preset=last7")
+        .set(withBearer(adminToken));
+      expect(res.statusCode).toBe(200);
+      expect(res.body.range).toBeDefined();
+      expect(res.body.totals).toBeDefined();
+      expect(Array.isArray(res.body.timeline)).toBe(true);
+      expect(Array.isArray(res.body.topUsers)).toBe(true);
+    });
+  });
+
   describe("Usage APIs", () => {
-    test("GET /api/usage/overview returns aggregate totals", async () => {
+    let adminToken;
+
+    beforeAll(async () => {
+      adminToken = await getAdminToken(app, "admin123");
+    });
+
+    test("GET /api/usage/overview rejects unauthenticated users", async () => {
       const res = await request(app).get("/api/usage/overview");
+      expect(res.statusCode).toBe(401);
+    });
+
+    test("GET /api/usage/overview returns aggregate totals for admin", async () => {
+      const res = await request(app)
+        .get("/api/usage/overview")
+        .set(withBearer(adminToken));
       expect(res.statusCode).toBe(200);
       expect(typeof res.body.users).toBe("number");
       expect(typeof res.body.totalMessages).toBe("number");
@@ -825,18 +1178,20 @@ describe("Sharp AI API", () => {
       expect(["local", "firestore"]).toContain(res.body.source);
     });
 
-    test("GET /api/usage/users returns list", async () => {
-      const res = await request(app).get("/api/usage/users?limit=50");
+    test("GET /api/usage/users returns list for admin", async () => {
+      const res = await request(app)
+        .get("/api/usage/users?limit=50")
+        .set(withBearer(adminToken));
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body.users)).toBe(true);
       expect(typeof res.body.count).toBe("number");
       expect(["local", "firestore"]).toContain(res.body.source);
     });
 
-    test("GET /api/usage/users/:userId returns 404 for unknown user", async () => {
-      const res = await request(app).get(
-        `/api/usage/users/${uniqId("missing")}`,
-      );
+    test("GET /api/usage/users/:userId returns 404 for unknown user for admin", async () => {
+      const res = await request(app)
+        .get(`/api/usage/users/${uniqId("missing")}`)
+        .set(withBearer(adminToken));
       expect(res.statusCode).toBe(404);
     });
   });
@@ -878,12 +1233,18 @@ describe("Sharp AI API", () => {
       expect(adminMock.initializeApp).toHaveBeenCalledTimes(1);
       expect(adminMock.credential.cert).toHaveBeenCalledTimes(1);
 
-      const overview = await request(isolatedApp).get("/api/usage/overview");
+      const adminToken = await getAdminToken(isolatedApp, "admin123");
+
+      const overview = await request(isolatedApp)
+        .get("/api/usage/overview")
+        .set(withBearer(adminToken));
       expect(overview.statusCode).toBe(200);
       expect(overview.body.source).toBe("firestore");
       expect(overview.body.totalMessages).toBeGreaterThanOrEqual(12);
 
-      const users = await request(isolatedApp).get("/api/usage/users?limit=5");
+      const users = await request(isolatedApp)
+        .get("/api/usage/users?limit=5")
+        .set(withBearer(adminToken));
       expect(users.statusCode).toBe(200);
       expect(users.body.source).toBe("firestore");
       expect(

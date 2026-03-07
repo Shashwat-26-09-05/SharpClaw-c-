@@ -1151,7 +1151,7 @@
                 <div class="glass-card bot-card" onclick="openDetail('${b.id}')">
                     <div class="bot-card-actions">
                         <button class="mini-action" onclick="event.stopPropagation(); window.location.href='builder.html?id=${b.id}'" title="Modify Logic">✏️</button>
-                        <button class="mini-action" onclick="event.stopPropagation(); window.location.href='channels.html?id=${b.id}'" title="Deployments">🔌</button>
+                        <button class="mini-action" onclick="event.stopPropagation(); window.location.href='${buildChannelsUrl(b)}'" title="Deployments">🔌</button>
                     </div>
                     <div class="bot-card-top">
                         <div class="bot-emoji-frame">${b.emoji || "🤖"}</div>
@@ -1198,6 +1198,17 @@
           .replace(/"/g, "&quot;");
       }
 
+      function buildChannelsUrl(bot) {
+        const p = new URLSearchParams({
+          id: String(bot?.id || ""),
+          name: String(bot?.name || ""),
+          model: String(bot?.model || ""),
+          cat: String(bot?.cat || ""),
+          emoji: String(bot?.emoji || ""),
+        });
+        return `channels.html?${p.toString()}`;
+      }
+
       // ── Bot Detail View ──────────────────────────────────────────
       window.openDetail = function (id) {
         const b = lastBotsData.find((x) => x.id === id);
@@ -1228,8 +1239,7 @@
 
         document.getElementById("detailEditBtn").href =
           `builder.html?id=${b.id}`;
-        document.getElementById("detailChanBtn").href =
-          `channels.html?id=${b.id}`;
+        document.getElementById("detailChanBtn").href = buildChannelsUrl(b);
 
         // Render channels in sidebar
         const chanContainer = document.getElementById("detailChannels");

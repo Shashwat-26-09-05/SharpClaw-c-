@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -556,6 +556,13 @@
       const botId = params.get("id");
       let bot = null;
       let currentUser = null;
+      let discoveredTelegramChats = [];
+      let discoveredWhatsAppGroups = [];
+      let reporterSnapshot = null;
+      const API_BASE =
+        window.location.protocol === "file:"
+          ? "http://localhost:3001/api"
+          : "/api";
 
       const CHANNELS_DEF = [
         {
@@ -572,30 +579,27 @@
           icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
           name: "Telegram",
           color: "#229ED9",
-          desc: "Connect with your Telegram Bot Token from @BotFather. Your bot will reply to users in any Telegram chat.",
-          fields: [
-            {
-              id: "tg_token",
-              label: "Bot Token",
-              ph: "1234567890:AABB...your_bot_token",
-            },
-          ],
+          desc: "Use Telegram Web to complete bot setup and permissions, then reconnect here.",
+          fields: [],
           action: "connectTelegram",
         },
         {
-          id: "discord",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/discord.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
-          name: "Discord",
-          color: "#5865F2",
-          desc: "Paste your Discord Server's Webhook URL. Your bot will read and reply to messages in that channel.",
-          fields: [
-            {
-              id: "dc_webhook",
-              label: "Webhook URL",
-              ph: "https://discord.com/api/webhooks/...",
-            },
-          ],
-          action: "connectDiscord",
+          id: "socialRelay",
+          icon: '<div style="font-size: 28px;">\uD83D\uDCE1</div>',
+          name: "Social Relay",
+          color: "#14b8a6",
+          desc: "Complete setup in Telegram Web and WhatsApp Web, then reconnect here to activate relay mode.",
+          fields: [],
+          action: "connectSocialRelay",
+        },
+        {
+          id: "cryptoBalanceReporter",
+          icon: '<div style="font-size: 28px;">\uD83D\uDCB0</div>',
+          name: "Exchange Reporter",
+          color: "#f59e0b",
+          desc: "Authorize in Telegram Web first, then reconnect here to start the daily balance reporter.",
+          fields: [],
+          action: "connectExchangeReporter",
         },
         {
           id: "webchat",
@@ -606,42 +610,134 @@
           fields: [],
           embedOnly: true,
         },
-        {
-          id: "slack",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/slack.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
-          name: "Slack",
-          color: "#E01E5A",
-          desc: "Connect your Slack workspace via OAuth. Your bot will respond in any channel it's added to.",
-          fields: [
-            {
-              id: "sl_token",
-              label: "Bot OAuth Token",
-              ph: "xoxb-...your-slack-token",
-            },
-          ],
-          action: "connectSlack",
-        },
-        {
-          id: "signal",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/signal.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
-          name: "Signal",
-          color: "#3A76F0",
-          desc: "End-to-end encrypted messaging. Signal bot integration coming soon.",
-          soon: true,
-        },
       ];
 
+      async function resolveBotForChannels(id) {
+        const safeId = String(id || "").trim();
+        if (!safeId) {
+          return {
+            bot: null,
+            reason: { code: "invalid-id", message: "Missing bot id" },
+          };
+        }
+
+        const direct = await BotStore.get(safeId);
+        if (direct) return { bot: direct, reason: null };
+        const directReason = BotStore.lastGetError || null;
+
+        // Compatibility fallback when direct doc reads fail but owner query works.
+        const mine = await BotStore.getAll();
+        const fallback =
+          mine.find((item) => String(item?.id || "").trim() === safeId) || null;
+        if (fallback) return { bot: fallback, reason: null };
+
+        return {
+          bot: null,
+          reason: directReason || {
+            code: "not-found",
+            message: "No bot matched this id",
+          },
+        };
+      }
+
+      function botFromUrlParams(id) {
+        const safeId = String(id || "").trim();
+        if (!safeId) return null;
+
+        const name =
+          String(params.get("name") || "")
+            .trim()
+            .slice(0, 80) || "Recovered Bot";
+        const cat =
+          String(params.get("cat") || "")
+            .trim()
+            .slice(0, 40) || "support";
+        const model = normalizeModelForRuntime(
+          params.get("model") || "Llama 3",
+        );
+        const emoji =
+          String(params.get("emoji") || "")
+            .trim()
+            .slice(0, 10) || "🤖";
+
+        return {
+          id: safeId,
+          name,
+          cat,
+          model,
+          emoji,
+          desc: "",
+          systemPrompt: buildFallbackPrompt({ name, cat }),
+          channels: {},
+          active: true,
+          messageCount: 0,
+          createdAt: Date.now(),
+        };
+      }
+
+      async function recoverMissingBot(id) {
+        const candidate = botFromUrlParams(id);
+        if (!candidate) return null;
+        try {
+          return await BotStore.save(candidate);
+        } catch (err) {
+          console.error("[Channels] Failed to recover missing bot:", err);
+          return null;
+        }
+      }
+
       onAuthStateChanged(auth, async (user) => {
-        if (!user) return (window.location.href = "login.html");
+        if (!user) {
+          const next = encodeURIComponent(
+            `${window.location.pathname}${window.location.search}`,
+          );
+          window.location.href = `login.html?next=${next}`;
+          return;
+        }
         currentUser = user;
 
         if (botId) {
-          bot = await BotStore.get(botId);
+          const lookup = await resolveBotForChannels(botId);
+          bot = lookup.bot;
           if (bot) {
             showBotStrip();
+            await initializeChannelSetupData();
             renderChannels();
           } else {
-            showToast("Bot not found", "error", "⚠️");
+            const canRecover =
+              !lookup.reason || lookup.reason.code === "not-found";
+            if (canRecover) {
+              const recovered = await recoverMissingBot(botId);
+              if (recovered) {
+                bot = recovered;
+                showToast(
+                  "Previous bot config was unavailable. Recovery profile created.",
+                  "info",
+                  "ℹ️",
+                );
+                showBotStrip();
+                await initializeChannelSetupData();
+                renderChannels();
+                return;
+              }
+            }
+
+            if (lookup.reason?.code && lookup.reason.code !== "not-found") {
+              showToast(
+                `Bot lookup failed (${lookup.reason.code}). Redirecting...`,
+                "error",
+                "⚠️",
+              );
+            } else {
+              showToast(
+                "Bot not found. Redirecting to dashboard...",
+                "error",
+                "⚠️",
+              );
+            }
+            setTimeout(() => {
+              window.location.href = "dashboard.html";
+            }, 1200);
           }
         } else {
           renderChannels();
@@ -697,8 +793,524 @@
           .replace(/>/g, "&gt;");
       }
 
+      function escAttr(s) {
+        return esc(s).replace(/"/g, "&quot;");
+      }
+
       function isConnected(ch) {
         return !!bot?.channels?.[ch]?.connected;
+      }
+
+      function parseListField(raw) {
+        if (Array.isArray(raw)) {
+          return raw.map((v) => String(v || "").trim()).filter(Boolean);
+        }
+        return String(raw || "")
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean);
+      }
+
+      function maskToken(token) {
+        const val = String(token || "").trim();
+        if (!val) return "Not imported yet";
+        if (val.length <= 10) return "Imported";
+        return `${val.slice(0, 6)}...${val.slice(-4)}`;
+      }
+
+      function getRelayState() {
+        return bot?.channels?.socialRelay || {};
+      }
+
+      function getRelaySourceChatIds() {
+        const relay = getRelayState();
+        return parseListField(relay.sourceChatIds || relay.sr_source_ids);
+      }
+
+      function getRelayTelegramTargetIds() {
+        const relay = getRelayState();
+        return parseListField(
+          relay.telegramTargetChatIds || relay.sr_tg_target_ids,
+        );
+      }
+
+      function getRelayWhatsAppGroupIds() {
+        const relay = getRelayState();
+        return parseListField(relay.whatsappGroupIds || relay.sr_wa_group_ids);
+      }
+
+      function openTelegramWeb() {
+        window.open(
+          "https://web.telegram.org/a/",
+          "_blank",
+          "noopener,noreferrer",
+        );
+      }
+
+      function openWhatsAppWeb() {
+        window.open(
+          "https://web.whatsapp.com/",
+          "_blank",
+          "noopener,noreferrer",
+        );
+      }
+
+      window.openTelegramWeb = openTelegramWeb;
+      window.openWhatsAppWeb = openWhatsAppWeb;
+
+      async function refreshTelegramChats(showSuccessToast = false) {
+        if (!botId) return;
+        try {
+          const res = await fetch(`${API_BASE}/bots/${botId}/telegram/chats`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to fetch chats");
+          discoveredTelegramChats = Array.isArray(data.chats) ? data.chats : [];
+          if (showSuccessToast) {
+            showToast(
+              `Loaded ${discoveredTelegramChats.length} Telegram chats.`,
+              "success",
+              "✅",
+            );
+          }
+          renderChannels();
+        } catch (e) {
+          // Avoid noisy startup errors while loading channels screen.
+          if (showSuccessToast) {
+            const msg = String(e?.message || "").trim();
+            if (msg.toLowerCase() === "bot not found") {
+              showToast(
+                "Telegram is not deployed for this bot yet. Click Deploy Telegram Bot first.",
+                "info",
+                "ℹ️",
+              );
+              return;
+            }
+            showToast(msg || "Failed to fetch Telegram chats", "error", "❌");
+          }
+        }
+      }
+
+      async function refreshWhatsAppGroups(showSuccessToast = false) {
+        try {
+          const res = await fetch(`${API_BASE}/whatsapp/groups`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to fetch groups");
+          discoveredWhatsAppGroups = Array.isArray(data.groups)
+            ? data.groups
+            : [];
+          if (!data.connected && showSuccessToast) {
+            showToast(
+              "WhatsApp is not connected yet. Connect WhatsApp first.",
+              "info",
+              "ℹ️",
+            );
+          } else if (showSuccessToast) {
+            showToast(
+              `Loaded ${discoveredWhatsAppGroups.length} WhatsApp groups.`,
+              "success",
+              "✅",
+            );
+          }
+          renderChannels();
+        } catch (e) {
+          showToast(
+            e.message || "Failed to fetch WhatsApp groups",
+            "error",
+            "❌",
+          );
+        }
+      }
+
+      async function refreshReporterStatus(showSuccessToast = false) {
+        if (!botId || !bot) return;
+        try {
+          const res = await fetch(
+            `${API_BASE}/bots/${botId}/crypto-balance-reporter`,
+          );
+          if (res.status === 404) {
+            reporterSnapshot = null;
+            if (showSuccessToast) {
+              showToast(
+                "Reporter is not deployed yet. Click Open Web Setup first.",
+                "info",
+                "ℹ️",
+              );
+            }
+            renderChannels();
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok)
+            throw new Error(data.error || "Failed to fetch reporter status");
+
+          reporterSnapshot = data;
+          const state = bot.channels?.cryptoBalanceReporter || {};
+          bot.channels = bot.channels || {};
+          bot.channels.cryptoBalanceReporter = {
+            ...state,
+            connected: true,
+            telegramChatId: data.telegramChatId || state.telegramChatId || "",
+            er_tg_chat_id: data.telegramChatId || state.er_tg_chat_id || "",
+            scheduleTime: data.scheduleTime || state.scheduleTime || "17:30",
+            er_schedule_time:
+              data.scheduleTime || state.er_schedule_time || "17:30",
+            timeZone: data.timeZone || state.timeZone || "Asia/Kolkata",
+            er_timezone: data.timeZone || state.er_timezone || "Asia/Kolkata",
+            hasBitmart: !!data?.exchanges?.bitmart,
+            hasCoinstore: !!data?.exchanges?.coinstore,
+            setupComplete: !!data.setupComplete,
+          };
+          await BotStore.save(bot);
+          if (showSuccessToast) {
+            showToast(
+              "Reporter status synced from Telegram setup.",
+              "success",
+              "✅",
+            );
+          }
+          renderChannels();
+        } catch (e) {
+          showToast(
+            e.message || "Failed to fetch reporter status",
+            "error",
+            "❌",
+          );
+        }
+      }
+
+      async function initializeChannelSetupData() {
+        await Promise.all([
+          refreshTelegramChats(false),
+          refreshWhatsAppGroups(false),
+          refreshReporterStatus(false),
+        ]).catch(() => {});
+      }
+
+      function getTelegramChatDisplayName(chat) {
+        const title = String(chat?.title || "").trim();
+        const username = String(chat?.username || "").trim();
+        const type = String(chat?.type || "").trim();
+        const suffix = type ? ` · ${type}` : "";
+        if (title) return `${title}${suffix}`;
+        if (username) return `${username}${suffix}`;
+        return `${chat?.id || "Unknown"}${suffix}`;
+      }
+
+      function renderSelectableItems(
+        items,
+        selectedIds,
+        toggleFnName,
+        emptyText,
+      ) {
+        if (!items.length) {
+          return `<div style="font-size:12px;color:var(--text-3);line-height:1.45">${emptyText}</div>`;
+        }
+        const selectedSet = new Set(selectedIds || []);
+        return items
+          .map((row) => {
+            const id = String(row?.id || "").trim();
+            if (!id) return "";
+            const checked = selectedSet.has(id) ? "checked" : "";
+            const label = esc(
+              row?.name ||
+                row?.title ||
+                row?.displayName ||
+                getTelegramChatDisplayName(row),
+            );
+            return `<label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.02);font-size:12px;line-height:1.35;cursor:pointer">
+              <input type="checkbox" value="${escAttr(id)}" ${checked} onchange="${toggleFnName}(this.value)" style="margin-top:2px"/>
+              <span>
+                <strong style="display:block;color:var(--text-1)">${label}</strong>
+                <span style="color:var(--text-3)">${esc(id)}</span>
+              </span>
+            </label>`;
+          })
+          .join("");
+      }
+
+      function getSetupGuideHtml(chId) {
+        if (chId === "telegram") {
+          const token =
+            bot?.channels?.telegram?.tg_token ||
+            bot?.channels?.telegram?.token ||
+            "";
+          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
+            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+              <div><strong>Setup Flow</strong></div>
+              <div>1) Open Telegram Web and chat with @BotFather to create a bot.</div>
+              <div>2) Copy the bot token from BotFather reply.</div>
+              <div>3) Click <strong>Import Token from Clipboard</strong> below.</div>
+            </div>
+            <div style="margin-top:10px;font-size:12px;color:var(--text-3)">Imported token: <strong>${esc(maskToken(token))}</strong></div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+              <button class="cta-btn cta-ghost" onclick="openTelegramBotFather()" style="padding:8px 12px;font-size:12px">Open BotFather</button>
+              <button class="cta-btn cta-ghost" onclick="importTelegramTokenFromClipboard()" style="padding:8px 12px;font-size:12px">Import Token from Clipboard</button>
+              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
+            </div>
+          </div>`;
+        }
+
+        if (chId === "socialRelay") {
+          const sources = getRelaySourceChatIds();
+          const tgTargets = getRelayTelegramTargetIds();
+          const waTargets = getRelayWhatsAppGroupIds();
+          const tgItems = discoveredTelegramChats.map((chat) => ({
+            ...chat,
+            displayName: getTelegramChatDisplayName(chat),
+          }));
+          const sourceListHtml = renderSelectableItems(
+            tgItems,
+            sources,
+            "toggleRelaySourceChat",
+            "No Telegram chats discovered yet. In Telegram Web, add your bot to source chats and send one message, then refresh.",
+          );
+          const tgTargetListHtml = renderSelectableItems(
+            tgItems,
+            tgTargets,
+            "toggleRelayTelegramTargetChat",
+            "No Telegram target chats discovered yet. Add the bot to target groups in Telegram Web and refresh.",
+          );
+          const waListHtml = renderSelectableItems(
+            discoveredWhatsAppGroups,
+            waTargets,
+            "toggleRelayWhatsAppGroup",
+            "No WhatsApp groups found yet. Connect WhatsApp and open your groups in WhatsApp Web, then refresh.",
+          );
+
+          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
+            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+              <div><strong>Setup Flow</strong></div>
+              <div>1) Open Telegram Web, add this bot to source and target groups/channels, and send one message in each.</div>
+              <div>2) Connect WhatsApp and open the groups where posts should be relayed.</div>
+              <div>3) Refresh lists and select source chats + target groups below.</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+              <button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="padding:8px 12px;font-size:12px">Open Telegram Web</button>
+              <button class="cta-btn cta-ghost" onclick="openWhatsAppWeb()" style="padding:8px 12px;font-size:12px">Open WhatsApp Web</button>
+              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
+              <button class="cta-btn cta-ghost" onclick="refreshWhatsAppGroups(true)" style="padding:8px 12px;font-size:12px">Refresh WhatsApp Groups</button>
+            </div>
+            <div style="margin-top:12px">
+              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Allowed Source Chats</div>
+              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${sourceListHtml}</div>
+            </div>
+            <div style="margin-top:12px">
+              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Telegram Target Chats</div>
+              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${tgTargetListHtml}</div>
+            </div>
+            <div style="margin-top:12px">
+              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">WhatsApp Target Groups</div>
+              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${waListHtml}</div>
+            </div>
+          </div>`;
+        }
+
+        if (chId === "cryptoBalanceReporter") {
+          const state = bot?.channels?.cryptoBalanceReporter || {};
+          const chatId = String(
+            state.telegramChatId || state.er_tg_chat_id || "",
+          ).trim();
+          const chatOptions = discoveredTelegramChats.map((chat) => ({
+            id: chat.id,
+            displayName: getTelegramChatDisplayName(chat),
+          }));
+          const chatSelectionHtml = renderSelectableItems(
+            chatOptions,
+            chatId ? [chatId] : [],
+            "selectReporterChat",
+            "No Telegram chats discovered yet. In Telegram Web, send /chatid to the bot and refresh chats.",
+          );
+          const setupComplete = Boolean(
+            reporterSnapshot?.setupComplete || state.setupComplete,
+          );
+          const hasBitmart = Boolean(
+            reporterSnapshot?.exchanges?.bitmart || state.hasBitmart,
+          );
+          const hasCoinstore = Boolean(
+            reporterSnapshot?.exchanges?.coinstore || state.hasCoinstore,
+          );
+          const scheduleText = esc(
+            reporterSnapshot?.scheduleTime ||
+              state.scheduleTime ||
+              state.er_schedule_time ||
+              "17:30",
+          );
+          const tzText = esc(
+            reporterSnapshot?.timeZone ||
+              state.timeZone ||
+              state.er_timezone ||
+              "Asia/Kolkata",
+          );
+
+          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
+            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+              <div><strong>Setup Flow</strong></div>
+              <div>1) Deploy reporter bot here, then open Telegram Web and chat with your bot.</div>
+              <div>2) Configure in Telegram chat using commands below (no UI form fields needed).</div>
+              <div>3) Refresh status after each command.</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+              <button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="padding:8px 12px;font-size:12px">Open Telegram Web</button>
+              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
+              <button class="cta-btn cta-ghost" onclick="refreshReporterStatus(true)" style="padding:8px 12px;font-size:12px">Refresh Reporter Status</button>
+            </div>
+            <div style="margin-top:12px;font-size:12px;line-height:1.5;background:rgba(0,0,0,0.2);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.08)">
+              <div><strong>Telegram Commands</strong></div>
+              <div><code>/reporter status</code></div>
+              <div><code>/reporter chat 123456789</code></div>
+              <div><code>/reporter schedule 17:30 Asia/Kolkata</code></div>
+              <div><code>/reporter bitmart YOUR_BITMART_KEY</code></div>
+              <div><code>/reporter coinstore YOUR_KEY YOUR_SECRET</code></div>
+            </div>
+            <div style="margin-top:12px">
+              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Select Destination Chat</div>
+              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${chatSelectionHtml}</div>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--text-2);line-height:1.5">
+              <div>Schedule: <strong>${scheduleText} ${tzText}</strong></div>
+              <div>BitMart: <strong>${hasBitmart ? "Configured" : "Not configured"}</strong></div>
+              <div>Coinstore: <strong>${hasCoinstore ? "Configured" : "Not configured"}</strong></div>
+              <div>Ready: <strong>${setupComplete ? "Yes" : "No (run /reporter status in Telegram)"}</strong></div>
+            </div>
+          </div>`;
+        }
+
+        return "";
+      }
+
+      window.refreshTelegramChats = (showSuccessToast = true) =>
+        refreshTelegramChats(showSuccessToast);
+      window.refreshWhatsAppGroups = (showSuccessToast = true) =>
+        refreshWhatsAppGroups(showSuccessToast);
+      window.refreshReporterStatus = (showSuccessToast = true) =>
+        refreshReporterStatus(showSuccessToast);
+
+      window.openTelegramBotFather = function () {
+        window.open("https://t.me/BotFather", "_blank", "noopener,noreferrer");
+      };
+
+      window.importTelegramTokenFromClipboard = async function () {
+        if (
+          !navigator.clipboard ||
+          typeof navigator.clipboard.readText !== "function"
+        ) {
+          showToast(
+            "Clipboard read is not available in this browser.",
+            "error",
+            "❌",
+          );
+          return;
+        }
+        try {
+          const raw = String(await navigator.clipboard.readText()).trim();
+          const match = raw.match(/\d+:[A-Za-z0-9_-]{20,}/);
+          if (!match) {
+            showToast(
+              "Could not find a Telegram token in clipboard. Copy it from BotFather and try again.",
+              "error",
+              "⚠️",
+            );
+            return;
+          }
+          const token = String(match[0]).trim();
+          bot.channels = bot.channels || {};
+          bot.channels.telegram = {
+            ...(bot.channels.telegram || {}),
+            connected: Boolean(bot.channels.telegram?.connected),
+            tg_token: token,
+            token,
+          };
+          await BotStore.save(bot);
+          renderChannels();
+          showToast("Telegram token imported from clipboard.", "success", "✅");
+        } catch (e) {
+          showToast(e.message || "Failed to read clipboard", "error", "❌");
+        }
+      };
+
+      async function updateRelaySelections(patch) {
+        if (!bot) return;
+        const state = {
+          ...(bot.channels?.socialRelay || {}),
+          ...(patch || {}),
+        };
+        const sourceChatIds = parseListField(
+          state.sourceChatIds || state.sr_source_ids,
+        );
+        const telegramTargetChatIds = parseListField(
+          state.telegramTargetChatIds || state.sr_tg_target_ids,
+        );
+        const whatsappGroupIds = parseListField(
+          state.whatsappGroupIds || state.sr_wa_group_ids,
+        );
+        state.sourceChatIds = sourceChatIds;
+        state.telegramTargetChatIds = telegramTargetChatIds;
+        state.whatsappGroupIds = whatsappGroupIds;
+        state.sr_source_ids = sourceChatIds.join(",");
+        state.sr_tg_target_ids = telegramTargetChatIds.join(",");
+        state.sr_wa_group_ids = whatsappGroupIds.join(",");
+
+        bot.channels = bot.channels || {};
+        bot.channels.socialRelay = state;
+        await BotStore.save(bot);
+        renderChannels();
+      }
+
+      function toggleFromList(currentList, id) {
+        const next = new Set(parseListField(currentList));
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return [...next];
+      }
+
+      window.toggleRelaySourceChat = async function (chatId) {
+        const state = getRelayState();
+        const next = toggleFromList(
+          state.sourceChatIds || state.sr_source_ids,
+          String(chatId || "").trim(),
+        );
+        await updateRelaySelections({ sourceChatIds: next });
+      };
+
+      window.toggleRelayTelegramTargetChat = async function (chatId) {
+        const state = getRelayState();
+        const next = toggleFromList(
+          state.telegramTargetChatIds || state.sr_tg_target_ids,
+          String(chatId || "").trim(),
+        );
+        await updateRelaySelections({ telegramTargetChatIds: next });
+      };
+
+      window.toggleRelayWhatsAppGroup = async function (groupId) {
+        const state = getRelayState();
+        const next = toggleFromList(
+          state.whatsappGroupIds || state.sr_wa_group_ids,
+          String(groupId || "").trim(),
+        );
+        await updateRelaySelections({ whatsappGroupIds: next });
+      };
+
+      window.selectReporterChat = async function (chatId) {
+        if (!bot) return;
+        const cleanId = String(chatId || "").trim();
+        const state = {
+          ...(bot.channels?.cryptoBalanceReporter || {}),
+          telegramChatId: cleanId,
+          er_tg_chat_id: cleanId,
+        };
+        bot.channels = bot.channels || {};
+        bot.channels.cryptoBalanceReporter = state;
+        await BotStore.save(bot);
+        renderChannels();
+      };
+
+      function getConnectBtnLabel(ch, conn) {
+        if (conn) return "Reconnect Channel";
+        if (ch.id === "telegram") return "Deploy Telegram Bot";
+        if (ch.id === "socialRelay") return "Deploy Social Relay";
+        if (ch.id === "cryptoBalanceReporter") return "Deploy Reporter Bot";
+        if (ch.id === "whatsapp") return "Connect with QR";
+        return "Connect Now";
       }
 
       function renderChannels() {
@@ -723,15 +1335,25 @@
           </div>`,
                 )
                 .join("");
+          const setupGuideHtml = ch.soon ? "" : getSetupGuideHtml(ch.id);
 
+          const tgShareUrl =
+            bot?.channels?.[ch.id]?.botUrl ||
+            bot?.channels?.telegram?.botUrl ||
+            "";
           const actionBtns = ch.soon
             ? ""
             : ch.embedOnly
-              ? `<button class="cta-btn cta-primary" onclick="showEmbed()" style="width:100%;margin-top:10px">🌐 Get Embed Code</button>`
+              ? `<button class="cta-btn cta-primary" onclick="showEmbed()" style="width:100%;margin-top:10px">Get Embed Code</button>`
               : `<div style="display:flex; flex-direction:column; gap:10px; margin-top:15px">
-              ${conn && ch.id === "whatsapp" ? `<button class="cta-btn cta-primary" onclick="showWAShareQR()" style="width:100%">📲 Share Bot</button>` : ""}
-              ${conn && ch.id === "telegram" ? `<button class="cta-btn cta-primary" onclick="showTGShareQR('${bot?.channels?.telegram?.botUrl || ""}')" style="width:100%">📲 Share Bot</button>` : ""}
-              <button class="cta-btn cta-primary" onclick="${ch.action}('${ch.id}')" style="width:100%">${conn ? "🔄 Reconnect Unit" : "🔌 Connect Now"}</button>
+              ${["telegram", "socialRelay", "cryptoBalanceReporter"].includes(ch.id) ? `<button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="width:100%">Open Telegram Web</button>` : ""}
+              ${["whatsapp", "socialRelay"].includes(ch.id) ? `<button class="cta-btn cta-ghost" onclick="openWhatsAppWeb()" style="width:100%">Open WhatsApp Web</button>` : ""}
+              ${conn && ch.id === "whatsapp" ? `<button class="cta-btn cta-primary" onclick="showWAShareQR()" style="width:100%">Share Bot</button>` : ""}
+              ${conn && ["telegram", "socialRelay", "cryptoBalanceReporter"].includes(ch.id) && tgShareUrl ? `<button class="cta-btn cta-primary" onclick="showTGShareQR('${tgShareUrl}')" style="width:100%">Share Bot</button>` : ""}
+              ${conn && ch.id === "cryptoBalanceReporter" ? `<button class="cta-btn cta-ghost" onclick="runExchangeReporterNow()" style="width:100%">Run Report Now</button>` : ""}
+              ${ch.id === "cryptoBalanceReporter" ? `<button class="cta-btn cta-ghost" onclick="refreshReporterStatus(true)" style="width:100%">Sync Reporter Status</button>` : ""}
+              ${ch.id === "socialRelay" ? `<button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true); refreshWhatsAppGroups(true);" style="width:100%">Sync Chat Lists</button>` : ""}
+              <button class="cta-btn cta-primary" onclick="${ch.action}('${ch.id}')" style="width:100%">${getConnectBtnLabel(ch, conn)}</button>
               ${conn ? `<button class="cta-btn cta-danger" onclick="disconnectCh('${ch.id}')" style="width:100%; padding:10px; background:rgba(239, 68, 68, 0.1); border-color:rgba(239, 68, 68, 0.2)">Disconnect Channel</button>` : ""}
             </div>`;
 
@@ -743,6 +1365,7 @@
           </div>
           <p class="channel-desc">${ch.desc}</p>
           ${fieldsHtml}
+          ${setupGuideHtml}
           ${actionBtns}
         </div>`;
         }).join("");
@@ -761,13 +1384,27 @@
       }
 
       window.connectTelegram = async function (chId) {
-        const val = document.getElementById("tg_token")?.value.trim();
+        const val = String(
+          bot?.channels?.telegram?.tg_token ||
+            bot?.channels?.telegram?.token ||
+            bot?.channels?.[chId]?.tg_token ||
+            "",
+        ).trim();
         if (!val) {
-          showToast("Enter your Bot Token first", "error", "⚠️");
+          showToast(
+            "Import a token from Telegram Web first: BotFather -> copy token -> Import Token from Clipboard.",
+            "info",
+            "ℹ️",
+          );
           return;
         }
         if (!val.match(/^\d+:.{20,}$/)) {
-          showToast("Invalid bot token format", "error", "⚠️");
+          openTelegramWeb();
+          showToast(
+            "Saved Telegram token is invalid. Open Telegram Web and regenerate it.",
+            "error",
+            "⚠️",
+          );
           return;
         }
 
@@ -791,12 +1428,18 @@
           );
           const data = await res.json();
           if (data.connected && data.botUrl) {
-            await saveChannel(chId, { tg_token: val, botUrl: data.botUrl });
+            await saveChannel(chId, {
+              tg_token: val,
+              token: val,
+              botUrl: data.botUrl,
+            });
             showToast("Telegram connected! ✈️", "success", "✈️");
+            await refreshTelegramChats(false);
             showTGShareQR(data.botUrl);
           } else if (data.connected) {
-            await saveChannel(chId, { tg_token: val });
+            await saveChannel(chId, { tg_token: val, token: val });
             showToast("Telegram connected! ✈️", "success", "✈️");
+            await refreshTelegramChats(false);
           } else {
             showToast(
               data.error || "Failed to connect Telegram",
@@ -808,28 +1451,264 @@
           showToast(e.message, "error", "❌");
         }
       };
-      window.connectDiscord = async function (chId) {
-        const val = document.getElementById("dc_webhook")?.value.trim();
-        if (!val || !val.startsWith("https://discord.com/api/webhooks/")) {
-          showToast("Invalid Discord webhook URL", "error", "⚠️");
+
+      window.connectSocialRelay = async function (chId) {
+        const relayState = bot?.channels?.socialRelay || {};
+        const token = String(
+          relayState.sr_token ||
+            relayState.token ||
+            bot?.channels?.telegram?.tg_token ||
+            bot?.channels?.telegram?.token ||
+            "",
+        ).trim();
+        const sourceChatIds = parseListField(
+          relayState.sr_source_ids || relayState.sourceChatIds,
+        );
+        const telegramTargetChatIds = parseListField(
+          relayState.sr_tg_target_ids || relayState.telegramTargetChatIds,
+        );
+        const whatsappGroupIds = parseListField(
+          relayState.sr_wa_group_ids || relayState.whatsappGroupIds,
+        );
+
+        if (!token || !token.match(/^\d+:.{20,}$/)) {
+          showToast(
+            "Deploy Telegram first and import the bot token from BotFather.",
+            "info",
+            "ℹ️",
+          );
           return;
         }
-        await saveChannel(chId, { dc_webhook: val });
-        showToast("Discord connected! 🎮", "success", "🎮");
-      };
-      window.connectSlack = async function (chId) {
-        const val = document.getElementById("sl_token")?.value.trim();
-        if (!val) {
-          showToast("Enter your Slack OAuth token", "error", "⚠️");
+        if (!sourceChatIds.length) {
+          showToast(
+            "Select at least one source chat from discovered Telegram chats.",
+            "error",
+            "⚠️",
+          );
           return;
         }
-        await saveChannel(chId, { sl_token: val });
-        showToast("Slack connected! ⚡", "success", "⚡");
+        if (!telegramTargetChatIds.length && !whatsappGroupIds.length) {
+          showToast(
+            "Select at least one relay target: Telegram chat or WhatsApp group.",
+            "error",
+            "⚠️",
+          );
+          return;
+        }
+
+        showToast("Deploying Social Relay bot...", "info", "⏳");
+        try {
+          const res = await fetch(
+            `${API_BASE}/bots/${botId}/channels/social-relay`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                token,
+                sourceChatIds,
+                telegramTargetChatIds,
+                whatsappGroupIds,
+                userId: currentUser?.uid || bot?.userId || "anonymous",
+                name: bot?.name || "Bot",
+                model: normalizeModelForRuntime(bot?.model),
+                systemPrompt:
+                  String(bot?.systemPrompt || "").trim() ||
+                  buildFallbackPrompt(bot),
+              }),
+            },
+          );
+          const data = await res.json();
+          if (!res.ok || !data.connected) {
+            throw new Error(data.error || "Failed to connect Social Relay");
+          }
+
+          bot.channels = bot.channels || {};
+          bot.channels.telegram = {
+            ...(bot.channels.telegram || {}),
+            connected: true,
+            tg_token: token,
+            token,
+            botUrl: data.botUrl || bot?.channels?.telegram?.botUrl || "",
+          };
+          await saveChannel(chId, {
+            sr_token: token,
+            token,
+            sr_source_ids: sourceChatIds.join(","),
+            sr_tg_target_ids: (
+              data.telegramTargetChatIds || telegramTargetChatIds
+            ).join(","),
+            sr_wa_group_ids: (data.whatsappGroupIds || whatsappGroupIds).join(
+              ",",
+            ),
+            sourceChatIds,
+            telegramTargetChatIds:
+              data.telegramTargetChatIds || telegramTargetChatIds,
+            whatsappGroupIds: data.whatsappGroupIds || whatsappGroupIds,
+            botUrl: data.botUrl || "",
+          });
+
+          showToast("Social Relay connected.", "success", "📡");
+          await Promise.all([
+            refreshTelegramChats(false),
+            refreshWhatsAppGroups(false),
+          ]);
+          if (data.botUrl) showTGShareQR(data.botUrl);
+        } catch (e) {
+          showToast(
+            e.message || "Failed to connect Social Relay",
+            "error",
+            "❌",
+          );
+        }
       };
-      const API_BASE =
-        window.location.protocol === "file:"
-          ? "http://localhost:3001/api"
-          : "/api";
+
+      window.connectExchangeReporter = async function (chId) {
+        const reporterState = bot?.channels?.cryptoBalanceReporter || {};
+        const token = String(
+          reporterState.er_tg_token ||
+            reporterState.token ||
+            bot?.channels?.telegram?.tg_token ||
+            bot?.channels?.telegram?.token ||
+            "",
+        ).trim();
+        const telegramChatId = String(
+          reporterState.er_tg_chat_id || reporterState.telegramChatId || "",
+        ).trim();
+        const scheduleTime = String(
+          reporterState.er_schedule_time ||
+            reporterState.scheduleTime ||
+            "17:30",
+        ).trim();
+        const timeZone = String(
+          reporterState.er_timezone || reporterState.timeZone || "Asia/Kolkata",
+        ).trim();
+        const bitmartApiKey = String(
+          reporterState.er_bitmart_key || reporterState.bitmartApiKey || "",
+        ).trim();
+        const coinstoreApiKey = String(
+          reporterState.er_coinstore_key || reporterState.coinstoreApiKey || "",
+        ).trim();
+        const coinstoreApiSecret = String(
+          reporterState.er_coinstore_secret ||
+            reporterState.coinstoreApiSecret ||
+            "",
+        ).trim();
+
+        if (!token || !token.match(/^\d+:.{20,}$/)) {
+          showToast(
+            "Deploy Telegram first and import bot token from BotFather.",
+            "info",
+            "ℹ️",
+          );
+          return;
+        }
+        if (!!coinstoreApiKey !== !!coinstoreApiSecret) {
+          showToast("Coinstore requires both key and secret", "error", "⚠️");
+          return;
+        }
+
+        showToast("Deploying Exchange Reporter setup bot...", "info", "⏳");
+        try {
+          const res = await fetch(
+            `${API_BASE}/bots/${botId}/channels/crypto-balance-reporter`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                token,
+                telegramChatId,
+                scheduleTime,
+                timeZone,
+                bitmartApiKey,
+                coinstoreApiKey,
+                coinstoreApiSecret,
+                setupMode: true,
+                userId: currentUser?.uid || bot?.userId || "anonymous",
+                name: bot?.name || "Bot",
+                model: normalizeModelForRuntime(bot?.model),
+                systemPrompt:
+                  String(bot?.systemPrompt || "").trim() ||
+                  buildFallbackPrompt(bot),
+              }),
+            },
+          );
+          const data = await res.json();
+          if (!res.ok || !data.connected) {
+            throw new Error(
+              data.error || "Failed to connect Exchange Reporter",
+            );
+          }
+
+          bot.channels = bot.channels || {};
+          bot.channels.telegram = {
+            ...(bot.channels.telegram || {}),
+            connected: true,
+            tg_token: token,
+            token,
+            botUrl: data.botUrl || bot?.channels?.telegram?.botUrl || "",
+          };
+          await saveChannel(chId, {
+            er_tg_token: token,
+            token,
+            er_tg_chat_id: telegramChatId,
+            er_schedule_time: data.scheduleTime || scheduleTime,
+            er_timezone: data.timeZone || timeZone,
+            er_bitmart_key: bitmartApiKey || "",
+            er_coinstore_key: coinstoreApiKey || "",
+            er_coinstore_secret: coinstoreApiSecret || "",
+            telegramChatId,
+            scheduleTime: data.scheduleTime || scheduleTime,
+            timeZone: data.timeZone || timeZone,
+            bitmartApiKey: bitmartApiKey || "",
+            coinstoreApiKey: coinstoreApiKey || "",
+            coinstoreApiSecret: coinstoreApiSecret || "",
+            botUrl: data.botUrl || "",
+            setupComplete: !!data.setupComplete,
+            hasBitmart: !!data?.exchanges?.bitmart,
+            hasCoinstore: !!data?.exchanges?.coinstore,
+          });
+
+          await refreshReporterStatus(false);
+          showToast(
+            data.setupComplete
+              ? "Exchange Reporter is configured and ready."
+              : "Reporter deployed. Complete setup in Telegram with /reporter commands.",
+            "success",
+            "💰",
+          );
+          if (data.botUrl) showTGShareQR(data.botUrl);
+        } catch (e) {
+          showToast(
+            e.message || "Failed to connect Exchange Reporter",
+            "error",
+            "❌",
+          );
+        }
+      };
+
+      window.runExchangeReporterNow = async function () {
+        if (!botId) {
+          showToast("No bot selected", "error", "⚠️");
+          return;
+        }
+        showToast("Running balance report...", "info", "⏳");
+        try {
+          const res = await fetch(
+            `${API_BASE}/bots/${botId}/crypto-balance-reporter/run`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Failed to run report");
+          }
+          showToast("Balance report sent.", "success", "✅");
+        } catch (e) {
+          showToast(e.message || "Failed to run report", "error", "❌");
+        }
+      };
       let waPollInterval = null;
       let waInitTimeout = null;
       let waCountdownInterval = null;
@@ -994,6 +1873,7 @@
 
               // Save channel state
               await saveChannel("whatsapp", { connected: true, number });
+              await refreshWhatsAppGroups(false);
 
               // Smooth Delay redirect to WhatsApp Messenger (Senior Dev touch)
               setTimeout(() => {
@@ -1028,6 +1908,20 @@
         if (!bot) return;
         if (chId === "whatsapp") {
           await fetch(`${API_BASE}/whatsapp/disconnect`, { method: "POST" });
+        }
+        if (chId === "cryptoBalanceReporter") {
+          try {
+            await fetch(
+              `${API_BASE}/bots/${botId}/channels/crypto-balance-reporter/disconnect`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          } catch (err) {
+            console.warn("Reporter disconnect request failed:", err);
+          }
+          reporterSnapshot = null;
         }
         bot.channels = bot.channels || {};
         bot.channels[chId] = { connected: false };
