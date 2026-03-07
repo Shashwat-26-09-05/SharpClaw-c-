@@ -13,6 +13,9 @@
     "format": "prettier \"**/*.{html,js,css,jsx,ts,tsx,json,md}\" --write"
   },
   "dependencies": {
+    "@aa-sdk/core": "^4.84.1",
+    "@account-kit/infra": "^4.84.1",
+    "@account-kit/smart-contracts": "^4.84.1",
     "@anthropic-ai/sdk": "^0.27.3",
     "@google/generative-ai": "^0.17.1",
     "@solana/web3.js": "^1.95.3",
@@ -31,6 +34,7 @@
     "qrcode": "^1.5.4",
     "tweetnacl": "^1.0.3",
     "uuid": "^10.0.0",
+    "viem": "^2.47.0",
     "whatsapp-web.js": "^1.34.6"
   },
   "devDependencies": {

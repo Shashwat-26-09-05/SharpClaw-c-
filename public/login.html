@@ -952,6 +952,74 @@
         }
       }
 
+      // ── Auto-Create Polygon Wallet (Alchemy Account Abstraction) ──
+      /**
+       * Automatically creates a Polygon mainnet ERC-4337 smart wallet for the
+       * user via the backend.  This is fire-and-forget: wallet creation
+       * happens in the background and a toast shows the address on success.
+       */
+      async function autoCreatePolygonWallet(user) {
+        try {
+          const idToken = await user.getIdToken();
+          const apiBase = window.__API_BASE__ || "/api";
+
+          // Try multiple API bases (same logic as firebase.js)
+          const candidates = [apiBase];
+          if (window.location.protocol !== "file:") candidates.push("/api");
+          const isLocal = ["localhost", "127.0.0.1"].includes(
+            window.location.hostname,
+          );
+          if (isLocal || window.location.protocol === "file:") {
+            candidates.push("http://localhost:3001/api");
+            candidates.push("http://127.0.0.1:3001/api");
+          }
+
+          let lastError = null;
+          for (const base of [...new Set(candidates)]) {
+            try {
+              const res = await fetch(`${base}/wallet/create`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ email: user.email || "" }),
+              });
+
+              if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `HTTP ${res.status}`);
+              }
+
+              const data = await res.json();
+              const addr = data.wallet?.smartAccountAddress;
+              if (addr) {
+                const shortAddr = addr.slice(0, 6) + "..." + addr.slice(-4);
+                if (data.existing) {
+                  console.log(`[Wallet] Existing Polygon wallet: ${addr}`);
+                } else {
+                  showToast(
+                    `Polygon wallet created: ${shortAddr}`,
+                    "success",
+                    "💎",
+                  );
+                  console.log(`[Wallet] New Polygon wallet created: ${addr}`);
+                }
+              }
+              return data;
+            } catch (err) {
+              lastError = err;
+              continue;
+            }
+          }
+
+          console.warn("[Wallet] Auto-creation failed:", lastError?.message);
+        } catch (err) {
+          // Non-blocking: wallet creation failure should never block signup
+          console.warn("[Wallet] Auto-creation error:", err.message);
+        }
+      }
+
       // ── Email Auth ──
       async function handleEmailLogin(e) {
         e.preventDefault();
@@ -1019,7 +1087,9 @@
             );
           }
           showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
-          goAfterAuth(1000);
+          // Auto-create Polygon wallet (non-blocking)
+          autoCreatePolygonWallet(cred.user);
+          goAfterAuth(1500);
         } catch (err) {
           showAlert(
             "registerAlert",
@@ -1053,7 +1123,9 @@
             );
           }
           showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
-          goAfterAuth(1000);
+          // Auto-create Polygon wallet for new Google sign-up (non-blocking)
+          autoCreatePolygonWallet(result.user);
+          goAfterAuth(1500);
         } catch (err) {
           showToast(err.message.replace("Firebase: ", ""), "error", "⚠️");
         }
@@ -1153,7 +1225,9 @@
               );
             }
             showToast("Success! Redirecting...", "success", "🚀");
-            goAfterAuth(1000);
+            // Auto-create Polygon wallet for phone sign-up (non-blocking)
+            autoCreatePolygonWallet(result.user);
+            goAfterAuth(1500);
           } catch (err) {
             showAlert(alertId, "Invalid code. Try again.", "error");
             setLoading(btnId, spinnerId, textId, false, "Verify Code →");

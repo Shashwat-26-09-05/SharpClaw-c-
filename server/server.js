@@ -4110,6 +4110,140 @@ app.get("/api/usage/users/:userId", requireAdmin, async (req, res) => {
   });
 });
 
+// ── Polygon Wallet (Alchemy Account Abstraction) ──────────────────────────────
+
+const { createSmartWallet } = require("./alchemy-wallet");
+
+/**
+ * Verify a Firebase ID token from the Authorization: Bearer <token> header.
+ * Returns the decoded token payload, or null when verification fails.
+ */
+async function verifyFirebaseToken(req) {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return null;
+  const idToken = authHeader.slice(7);
+  if (!firestoreAdmin || !firestoreAdmin.auth) return null;
+  try {
+    return await firestoreAdmin.auth().verifyIdToken(idToken);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST /api/wallet/create
+ * Body: { userId, email? }
+ * Creates an ERC-4337 Light Account on Polygon mainnet and stores the address
+ * in Firestore under users/{userId}.wallet.
+ */
+app.post("/api/wallet/create", async (req, res) => {
+  try {
+    // Authenticate
+    const decoded = await verifyFirebaseToken(req);
+    if (!decoded) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    const userId = decoded.uid;
+    const email = decoded.email || req.body.email || "";
+
+    // Check if wallet already exists in Firestore
+    if (firestoreDb) {
+      const userDoc = await firestoreDb.collection("users").doc(userId).get();
+      if (userDoc.exists && userDoc.data()?.wallet?.smartAccountAddress) {
+        console.log(
+          `[Wallet] User ${userId} already has wallet, returning existing.`,
+        );
+        return res.json({
+          success: true,
+          wallet: userDoc.data().wallet,
+          existing: true,
+        });
+      }
+    }
+
+    // Create the smart wallet via Alchemy Account Kit
+    const walletInfo = await createSmartWallet(userId, email);
+
+    // Persist wallet info + email to Firestore
+    if (firestoreDb) {
+      await firestoreDb
+        .collection("users")
+        .doc(userId)
+        .set(
+          {
+            email: email || "",
+            wallet: {
+              smartAccountAddress: walletInfo.smartAccountAddress,
+              ownerAddress: walletInfo.ownerAddress,
+              chain: walletInfo.chain,
+              chainId: walletInfo.chainId,
+              type: walletInfo.type,
+              standard: walletInfo.standard,
+              createdAt: Date.now(),
+            },
+          },
+          { merge: true },
+        );
+      console.log(
+        `[Wallet] Saved wallet for user ${userId} (email: ${email}) to Firestore.`,
+      );
+    }
+
+    res.json({ success: true, wallet: walletInfo, existing: false });
+  } catch (err) {
+    console.error("[Wallet] Creation failed:", err);
+
+    // Provide a user-friendly error when the Alchemy API key is missing
+    if (err.message?.includes("ALCHEMY_API_KEY")) {
+      return res.status(503).json({
+        error: "Blockchain wallet service is not configured yet.",
+        details: err.message,
+      });
+    }
+
+    res.status(500).json({
+      error: "Failed to create blockchain wallet",
+      details: err.message,
+    });
+  }
+});
+
+/**
+ * GET /api/wallet/:userId
+ * Returns the wallet info for a user from Firestore.
+ */
+app.get("/api/wallet/:userId", async (req, res) => {
+  try {
+    const decoded = await verifyFirebaseToken(req);
+    if (!decoded) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    // Users can only query their own wallet
+    const userId = req.params.userId;
+    if (decoded.uid !== userId) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    if (!firestoreDb) {
+      return res.status(503).json({ error: "Database not available" });
+    }
+
+    const userDoc = await firestoreDb.collection("users").doc(userId).get();
+    if (!userDoc.exists || !userDoc.data()?.wallet) {
+      return res.status(404).json({ error: "Wallet not found" });
+    }
+
+    res.json({ success: true, wallet: userDoc.data().wallet });
+  } catch (err) {
+    console.error("[Wallet] Retrieval failed:", err);
+    res
+      .status(500)
+      .json({ error: "Failed to retrieve wallet", details: err.message });
+  }
+});
+
 // ── Catch-All: Serve any file from frontend dir (multi-page support) ──────────
 
 app.use((req, res, next) => {
