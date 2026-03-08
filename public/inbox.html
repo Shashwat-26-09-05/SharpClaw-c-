@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Universal Inbox - Sharp AI</title>
+    <meta
+      name="description"
+      content="Review conversations from WhatsApp, Telegram, and web chat in one inbox."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+    <link rel="stylesheet" href="platform.css" />
+    <script src="seo.js" defer></script>
+    <style>
+      .inbox-page {
+        display: grid;
+        gap: 24px;
+      }
+
+      .inbox-hero {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: flex-end;
+      }
+
+      .inbox-hero h1 {
+        font-family: var(--font-title);
+        font-size: clamp(30px, 5vw, 44px);
+      }
+
+      .inbox-hero p {
+        margin-top: 10px;
+        color: var(--text-2);
+        max-width: 640px;
+      }
+
+      .inbox-toolbar {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .inbox-toolbar .form-select {
+        min-width: 220px;
+      }
+
+      .inbox-layout {
+        display: grid;
+        grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+        gap: 22px;
+      }
+
+      .inbox-panel {
+        min-height: 620px;
+        border-radius: 24px;
+        background: rgba(1, 1, 3, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+
+      .panel-top {
+        padding: 20px 22px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .panel-top h2 {
+        font-family: var(--font-title);
+        font-size: 20px;
+      }
+
+      .conversation-list {
+        display: grid;
+      }
+
+      .conversation-item {
+        display: block;
+        padding: 18px 22px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        color: inherit;
+        text-decoration: none;
+        background: transparent;
+        transition: background 0.2s ease;
+      }
+
+      .conversation-item:hover,
+      .conversation-item.active {
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .conversation-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .conversation-head strong {
+        font-size: 15px;
+      }
+
+      .channel-chip {
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-3);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .unread-chip {
+        margin-left: auto;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(250, 204, 21, 0.12);
+        color: var(--gold);
+        font-size: 10px;
+        font-weight: 800;
+      }
+
+      .conversation-preview {
+        margin-top: 8px;
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .conversation-time {
+        margin-top: 8px;
+        color: var(--text-3);
+        font-size: 11px;
+      }
+
+      .thread-shell {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+
+      .thread-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+      }
+
+      .thread-header h2 {
+        font-family: var(--font-title);
+        font-size: 22px;
+      }
+
+      .thread-sub {
+        margin-top: 8px;
+        color: var(--text-2);
+        font-size: 13px;
+      }
+
+      .thread-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 22px;
+        display: grid;
+        gap: 14px;
+        background:
+          radial-gradient(
+            circle at top right,
+            rgba(250, 204, 21, 0.07),
+            transparent 28%
+          ),
+          rgba(1, 1, 3, 0.78);
+      }
+
+      .thread-message {
+        max-width: min(78%, 720px);
+        padding: 14px 16px;
+        border-radius: 18px;
+        line-height: 1.7;
+        font-size: 14px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .thread-message.inbound {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .thread-message.outbound {
+        margin-left: auto;
+        background: linear-gradient(135deg, #facc15, #f43f5e);
+        color: #fff;
+      }
+
+      .thread-meta {
+        margin-top: 8px;
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 11px;
+      }
+
+      .thread-reply {
+        padding: 18px 22px 22px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        gap: 12px;
+      }
+
+      .thread-reply textarea {
+        flex: 1;
+        min-height: 54px;
+        max-height: 140px;
+      }
+
+      .empty-thread {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        color: var(--text-2);
+        text-align: center;
+        padding: 40px;
+      }
+
+      @media (max-width: 980px) {
+        .inbox-layout {
+          grid-template-columns: 1fr;
+        }
+
+        .inbox-panel {
+          min-height: 420px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .thread-message {
+          max-width: 92%;
+        }
+
+        .thread-reply {
+          flex-direction: column;
+        }
+
+        .inbox-hero {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <canvas id="space-canvas"></canvas>
+    <div id="platformNav"></div>
+
+    <main class="channels-wrap inbox-page">
+      <section class="inbox-hero">
+        <div>
+          <div class="section-kicker">Universal Inbox</div>
+          <h1>All conversations in one place.</h1>
+          <p>
+            Review messages from Telegram, WhatsApp, and web chat without
+            switching between channels.
+          </p>
+        </div>
+        <div class="inbox-toolbar">
+          <select id="botFilter" class="form-select"></select>
+          <button class="cta-btn cta-ghost" id="refreshInboxBtn">
+            Refresh
+          </button>
+        </div>
+      </section>
+
+      <section class="inbox-layout">
+        <div class="inbox-panel">
+          <div class="panel-top">
+            <h2>Conversations</h2>
+          </div>
+          <div class="conversation-list" id="conversationList"></div>
+        </div>
+
+        <div class="inbox-panel">
+          <div class="thread-shell" id="threadShell">
+            <div class="empty-thread" id="threadEmpty">
+              Choose a conversation to open the timeline.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toastContainer" class="toast-container"></div>
+    <script type="module" src="platform.js"></script>
+    <script type="module" src="inbox.js"></script>
+    <script src="animation.js" defer></script>
+  </body>
+</html>

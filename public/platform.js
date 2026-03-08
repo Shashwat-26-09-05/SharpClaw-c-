@@ -307,6 +307,7 @@ function renderNav() {
   const links = [
     { href: "index.html", label: "Home" },
     { href: "dashboard.html", label: "Dashboard" },
+    { href: "inbox.html", label: "Inbox" },
     { href: "pricing.html", label: "Pricing" },
     { href: "marketplace.html", label: "Marketplace" },
     { href: "sharp-token.html", label: "$Sharp", isPill: true },
@@ -323,7 +324,8 @@ function renderNav() {
           (active === "" ||
             active === "platform.html" ||
             active === "builder.html" ||
-            active === "channels.html"));
+            active === "channels.html")) ||
+        (l.href === "inbox.html" && active === "inbox.html");
       if (l.isPill) {
         return `<a href="${l.href}" class="nav-pill${isActive ? " active" : ""}"><span class="nav-dot"></span>${l.label}</a>`;
       }

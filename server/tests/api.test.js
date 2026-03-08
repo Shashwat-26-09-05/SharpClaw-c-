@@ -13,6 +13,8 @@ process.env.FIREBASE_APP_ID =
   process.env.FIREBASE_APP_ID || "1:1234567890:web:abcdef123456";
 process.env.FIREBASE_MEASUREMENT_ID =
   process.env.FIREBASE_MEASUREMENT_ID || "G-TEST123456";
+process.env.TELEGRAM_CONNECTOR_BOT_TOKEN =
+  process.env.TELEGRAM_CONNECTOR_BOT_TOKEN || "123456:gateway-token";
 
 jest.mock("../whatsapp-handler", () => ({
   initWhatsApp: jest.fn(),
@@ -22,15 +24,18 @@ jest.mock("../whatsapp-handler", () => ({
   requestPairingCode: jest.fn(),
   logoutWhatsApp: jest.fn(),
   sendWhatsAppGroupPost: jest.fn(),
+  sendWhatsAppMessage: jest.fn(),
   getWANumber: jest.fn(),
 }));
 
 jest.mock("../telegram-handler", () => ({
   startTelegramBot: jest.fn(),
+  startTelegramGatewayBot: jest.fn(),
   startTelegramRelayBot: jest.fn(),
   broadcastTelegramPost: jest.fn(),
   sendTelegramPost: jest.fn(),
   getTelegramFileLink: jest.fn(),
+  getTelegramBotStatus: jest.fn(),
   listTelegramChats: jest.fn(),
   stopTelegramBot: jest.fn(),
 }));
@@ -201,10 +206,15 @@ function seedDefaultChannelMocks() {
     delivered: 0,
     results: [],
   });
+  WhatsApp.sendWhatsAppMessage.mockResolvedValue({ delivered: true });
 
   telegramHandler.startTelegramBot.mockResolvedValue({
     success: true,
     username: "test_bot",
+  });
+  telegramHandler.startTelegramGatewayBot.mockResolvedValue({
+    success: true,
+    username: "sharp_connect_bot",
   });
   telegramHandler.startTelegramRelayBot.mockResolvedValue({
     success: true,
@@ -220,6 +230,11 @@ function seedDefaultChannelMocks() {
   telegramHandler.getTelegramFileLink.mockResolvedValue(
     "https://api.telegram.org/file/bot123/image.jpg",
   );
+  telegramHandler.getTelegramBotStatus.mockReturnValue({
+    active: false,
+    username: "",
+    observedChats: 0,
+  });
   telegramHandler.listTelegramChats.mockReturnValue([]);
 }
 
@@ -867,6 +882,90 @@ describe("Sharp AI API", () => {
       expect(usage.body.userId).toBe(usageUserId);
       expect(usage.body.totalMessages).toBeGreaterThanOrEqual(1);
       expect(usage.body.channels.webchat.messages).toBeGreaterThanOrEqual(1);
+    });
+
+    test("GET /api/bots/:id/channel-connections returns standardized status rows", async () => {
+      const res = await request(app).get(
+        `/api/bots/${botId}/channel-connections`,
+      );
+      expect(res.statusCode).toBe(200);
+      expect(Array.isArray(res.body.channels)).toBe(true);
+      expect(res.body.channels.length).toBe(3);
+      expect(res.body.channels.some((row) => row.channel === "telegram")).toBe(
+        true,
+      );
+      expect(res.body.channels.some((row) => row.channel === "whatsapp")).toBe(
+        true,
+      );
+      expect(res.body.channels.some((row) => row.channel === "webchat")).toBe(
+        true,
+      );
+    });
+
+    test("POST /api/bots/:id/channel-connections/telegram/connect starts tokenless wizard flow", async () => {
+      telegramHandler.getTelegramBotStatus.mockReturnValueOnce({
+        active: false,
+        username: "",
+        observedChats: 0,
+      });
+      telegramHandler.startTelegramGatewayBot.mockResolvedValueOnce({
+        success: true,
+        username: "sharp_connect_bot",
+      });
+
+      const res = await request(app)
+        .post(`/api/bots/${botId}/channel-connections/telegram/connect`)
+        .send({
+          name: "Wizard Bot",
+          model: "Llama 3",
+          systemPrompt: "Stay helpful.",
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connection.status).toBe("connecting");
+      expect(res.body.connection.metadata.shareUrl).toContain(
+        "https://t.me/sharp_connect_bot",
+      );
+      expect(telegramHandler.startTelegramGatewayBot).toHaveBeenCalledTimes(1);
+    });
+
+    test("webchat activity appears in the universal inbox", async () => {
+      const connect = await request(app)
+        .post(`/api/bots/${botId}/channel-connections/webchat/connect`)
+        .send({
+          name: "Inbox Bot",
+          model: "Llama 3",
+          systemPrompt: "Stay helpful.",
+        });
+      expect(connect.statusCode).toBe(200);
+      expect(connect.body.connection.connected).toBe(true);
+
+      const msg = await request(app)
+        .post(`/api/bots/${botId}/webchat/message`)
+        .send({
+          message: "Hello from hosted web chat",
+          visitorId: "preview-visitor",
+        });
+      expect(msg.statusCode).toBe(200);
+
+      const inbox = await request(app).get(
+        `/api/inbox?botId=${encodeURIComponent(botId)}`,
+      );
+      expect(inbox.statusCode).toBe(200);
+      expect(inbox.body.count).toBeGreaterThanOrEqual(1);
+      expect(inbox.body.conversations[0].channel).toBe("webchat");
+
+      const thread = await request(app).get(
+        `/api/inbox/${encodeURIComponent(inbox.body.conversations[0].id)}`,
+      );
+      expect(thread.statusCode).toBe(200);
+      expect(
+        thread.body.messages.some(
+          (message) =>
+            message.direction === "inbound" &&
+            /Hello from hosted web chat/i.test(message.text),
+        ),
+      ).toBe(true);
     });
 
     test("POST /api/bots/:id/message validates message", async () => {

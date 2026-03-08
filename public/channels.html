@@ -1,12 +1,12 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Channels — Sharp AI</title>
+    <title>Channel Wizard - Sharp AI</title>
     <meta
       name="description"
-      content="Connect and deploy your Sharp AI bot to messaging platforms and web channels."
+      content="Connect WhatsApp, Telegram, and web chat with a simple wizard."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,2047 +27,671 @@
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
       />
     </noscript>
+    <link rel="stylesheet" href="platform.css" />
+    <script src="seo.js" defer></script>
     <style>
-      /* ── Modern Scanner FX ── */
-      .qr-wrapper {
-        position: relative;
-        margin: 20px auto;
-        width: 270px;
-        height: 270px;
-        background: rgba(255, 255, 255, 0.02);
-        border-radius: 20px;
-        padding: 10px;
+      .channel-wizard-page {
+        display: grid;
+        gap: 28px;
+      }
+
+      .channel-hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.9fr);
+        gap: 24px;
+        padding: 28px;
+        background:
+          radial-gradient(
+            circle at top right,
+            rgba(250, 204, 21, 0.12),
+            transparent 35%
+          ),
+          radial-gradient(
+            circle at bottom left,
+            rgba(244, 63, 94, 0.12),
+            transparent 30%
+          ),
+          rgba(1, 1, 3, 0.92);
+      }
+
+      .wizard-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        background: rgba(250, 204, 21, 0.08);
+        border: 1px solid rgba(250, 204, 21, 0.16);
+        color: var(--gold-l);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .channel-hero h1 {
+        margin-top: 16px;
+        font-family: var(--font-title);
+        font-size: clamp(32px, 5vw, 46px);
+        line-height: 1.02;
+      }
+
+      .channel-hero p {
+        margin-top: 12px;
+        color: var(--text-2);
+        font-size: 16px;
+        max-width: 640px;
+      }
+
+      .onboarding-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 24px;
+      }
+
+      .progress-card {
+        padding: 14px 16px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .progress-card strong {
+        display: block;
+        margin-top: 6px;
+        font-size: 15px;
+        color: var(--text);
+      }
+
+      .progress-card span {
+        color: var(--text-3);
+        font-size: 12px;
+      }
+
+      .progress-card.done {
+        border-color: rgba(74, 222, 128, 0.28);
+        background: rgba(74, 222, 128, 0.08);
+      }
+
+      .hero-side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .hero-stat-card {
+        padding: 22px;
+        border-radius: 22px;
+        background: rgba(7, 7, 15, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .hero-stat-label {
+        color: var(--text-3);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .hero-stat-title {
+        margin-top: 8px;
+        font-family: var(--font-title);
+        font-size: 24px;
+        font-weight: 700;
+      }
+
+      .hero-stat-sub {
+        margin-top: 8px;
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .wizard-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.9fr);
+        gap: 24px;
+      }
+
+      .wizard-section {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .section-kicker {
+        color: var(--text-3);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .section-title {
+        font-family: var(--font-title);
+        font-size: 24px;
+      }
+
+      .wizard-card-list {
+        display: grid;
+        gap: 18px;
+      }
+
+      .channel-wizard-card {
+        padding: 24px;
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background:
+          linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.04),
+            rgba(255, 255, 255, 0.02)
+          ),
+          rgba(1, 1, 3, 0.94);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+      }
+
+      .channel-card-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .channel-card-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 18px;
+        display: grid;
+        place-items: center;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .channel-card-icon img {
+        width: 28px;
+        height: 28px;
+        filter: invert(1);
+      }
+
+      .channel-card-title {
+        font-family: var(--font-title);
+        font-size: 22px;
+      }
+
+      .channel-card-copy {
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 1.7;
+        margin-top: 8px;
+      }
+
+      .status-pill-lg {
+        margin-left: auto;
+        padding: 7px 12px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .status-pill-lg.neutral {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-2);
+      }
+
+      .status-pill-lg.pending {
+        background: rgba(250, 204, 21, 0.12);
+        color: var(--gold);
+      }
+
+      .status-pill-lg.success {
+        background: rgba(74, 222, 128, 0.12);
+        color: var(--green);
+      }
+
+      .status-pill-lg.warning {
+        background: rgba(248, 113, 113, 0.12);
+        color: var(--red);
+      }
+
+      .status-pill-lg.muted {
+        background: rgba(148, 163, 184, 0.12);
+        color: var(--text-3);
+      }
+
+      .channel-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .channel-meta {
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .channel-meta label {
+        display: block;
+        color: var(--text-3);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .channel-meta strong {
+        display: block;
+        margin-top: 7px;
+        font-size: 14px;
+        color: var(--text);
+      }
+
+      .channel-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+
+      .note-banner {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(248, 113, 113, 0.08);
+        border: 1px solid rgba(248, 113, 113, 0.16);
+        color: #fecaca;
+        font-size: 13px;
+      }
+
+      .sidebar-card {
+        padding: 22px;
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(1, 1, 3, 0.92);
+      }
+
+      .sidebar-card + .sidebar-card {
+        margin-top: 18px;
+      }
+
+      .quick-list {
+        display: grid;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .quick-list-item {
         display: flex;
         align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
       }
 
-      .qr-scanner-overlay {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        z-index: 2;
+      .quick-list-item strong {
+        font-size: 14px;
       }
 
-      .scan-line {
-        width: 100%;
-        height: 2px;
-        background: linear-gradient(
-          90deg,
-          transparent,
-          var(--purple-l),
-          transparent
-        );
-        position: absolute;
-        top: 0;
-        left: 0;
-        animation: scanMove 3s linear infinite;
-        box-shadow: 0 0 15px var(--purple-l);
+      .quick-list-item span {
+        color: var(--text-3);
+        font-size: 12px;
       }
 
-      .corner {
-        position: absolute;
-        width: 20px;
-        height: 20px;
-        border: 2px solid var(--purple-l);
-        z-index: 3;
+      .inbox-preview-list {
+        display: grid;
+        gap: 12px;
+        margin-top: 16px;
       }
 
-      .corner-tl {
-        top: 20px;
-        left: 20px;
-        border-right: none;
-        border-bottom: none;
+      .inbox-preview-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 14px 16px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        text-decoration: none;
+        color: inherit;
       }
 
-      .corner-tr {
-        top: 20px;
-        right: 20px;
-        border-left: none;
-        border-bottom: none;
+      .inbox-preview-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
       }
 
-      .corner-bl {
-        bottom: 20px;
-        left: 20px;
-        border-right: none;
-        border-top: none;
+      .mini-channel-badge {
+        padding: 5px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-3);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
       }
 
-      .corner-br {
-        bottom: 20px;
-        right: 20px;
-        border-left: none;
-        border-top: none;
+      .inbox-preview-item p {
+        margin: 0;
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 1.6;
       }
 
-      @keyframes scanMove {
-        0% {
-          top: 0%;
-          opacity: 0;
-        }
-
-        5% {
-          opacity: 1;
-        }
-
-        95% {
-          opacity: 1;
-        }
-
-        100% {
-          top: 100%;
-          opacity: 0;
-        }
+      .wizard-shell {
+        width: min(720px, 100%);
+        background:
+          radial-gradient(
+            circle at top right,
+            rgba(250, 204, 21, 0.14),
+            transparent 30%
+          ),
+          rgba(3, 3, 10, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 28px;
+        box-shadow: 0 28px 60px rgba(0, 0, 0, 0.52);
       }
 
-      .qr-image-fit {
+      .wizard-shell .modal-header {
+        padding: 28px 28px 0;
+        margin-bottom: 18px;
+      }
+
+      .wizard-body {
+        display: grid;
+        gap: 18px;
+        padding: 0 28px 28px;
+      }
+
+      .wizard-panel {
+        padding: 18px 20px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .wizard-panel p {
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 1.7;
+        margin: 0;
+      }
+
+      .wizard-panel h4 {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-3);
+        margin-bottom: 10px;
+      }
+
+      .wizard-qr-wrap {
+        display: grid;
+        place-items: center;
+        min-height: 220px;
+      }
+
+      .wizard-qr-wrap img {
         width: 220px;
         height: 220px;
+        padding: 10px;
+        border-radius: 20px;
         background: #fff;
-        padding: 8px;
-        border-radius: 12px;
-        transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
-      .connected-state .qr-image-fit {
-        transform: scale(0) rotate(180deg);
-        opacity: 0;
-      }
-
-      .success-portal {
-        position: absolute;
-        font-size: 80px;
-        transform: scale(0);
-        transition: 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-
-      .connected-state .success-portal {
-        transform: scale(1);
-      }
-
-      .redirect-notice {
-        background: rgba(124, 58, 237, 0.1);
-        border: 1px solid rgba(124, 58, 237, 0.2);
-        padding: 12px;
-        border-radius: 10px;
-        margin-top: 15px;
-        font-size: 13px;
-        display: none;
-        animation: slideUp 0.4s ease;
-      }
-
-      .pairing-code-display {
-        display: none;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 10px;
-        margin: 20px 0;
-        animation: fadeIn 0.5s ease;
-      }
-
-      .code-box {
-        background: rgba(255, 255, 255, 0.05);
-        border: 2px solid var(--purple-l);
-        color: #fff;
-        font-size: 24px;
-        font-weight: 800;
-        padding: 15px 5px;
-        border-radius: 12px;
-        font-family: var(--font-title);
-        text-transform: uppercase;
-        box-shadow: 0 0 15px rgba(124, 58, 237, 0.2);
-      }
-
-      .phone-input-wrap {
-        margin: 20px 0;
+      .wizard-link-box {
         display: flex;
         gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
       }
 
-      .phone-input {
+      .wizard-link {
         flex: 1;
-        background: rgba(0, 0, 0, 0.2);
-        border: 1px solid var(--border);
-        padding: 12px 16px;
-        border-radius: 10px;
-        color: #fff;
-        font-family: inherit;
-        outline: none;
+        min-width: 0;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--text);
+        font-size: 13px;
+        word-break: break-all;
       }
 
-      .phone-input:focus {
-        border-color: var(--purple-l);
+      .wizard-phone {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
       }
 
-      .loader-spinner {
-        width: 40px;
-        height: 40px;
-        border: 3px solid rgba(124, 58, 237, 0.2);
-        border-top-color: var(--purple-l);
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
+      .wizard-phone input {
+        flex: 1;
+        min-width: 220px;
       }
 
-      @keyframes spin {
-        100% {
-          transform: rotate(360deg);
+      .pair-code {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .pair-code span {
+        min-width: 34px;
+        padding: 10px 0;
+        border-radius: 12px;
+        text-align: center;
+        font-family: var(--font-title);
+        font-weight: 800;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(250, 204, 21, 0.24);
+      }
+
+      .empty-card {
+        padding: 26px 22px;
+        border-radius: 20px;
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        text-align: center;
+        color: var(--text-2);
+      }
+
+      @media (max-width: 920px) {
+        .channel-hero,
+        .wizard-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .channels-wrap {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+
+        .channel-meta-grid,
+        .onboarding-strip {
+          grid-template-columns: 1fr;
+        }
+
+        .channel-card-head {
+          flex-wrap: wrap;
+        }
+
+        .status-pill-lg {
+          margin-left: 0;
+        }
+
+        .wizard-shell .modal-header,
+        .wizard-body {
+          padding-left: 18px;
+          padding-right: 18px;
         }
       }
     </style>
-    <link rel="stylesheet" href="platform.css" />
-    <script src="seo.js" defer></script>
   </head>
 
   <body>
     <canvas id="space-canvas"></canvas>
     <div id="platformNav"></div>
 
-    <div class="channels-wrap">
-      <a
-        href="#"
-        onclick="
-          window.history.back();
-          return false;
-        "
-        style="color: var(--text-2); font-size: 13px; text-decoration: none"
-        >← Back</a
-      >
-      <div style="margin: 16px 0 8px">
-        <h1
-          style="
-            font-family: var(--font-title);
-            font-size: 28px;
-            font-weight: 800;
-          "
-          id="channelsTitle"
-        >
-          Connect Channels
-        </h1>
-        <p style="color: var(--text-2); font-size: 14px; margin-top: 4px">
-          Deploy your bot to any platform in seconds.
-        </p>
-      </div>
-
-      <!-- Bot info strip -->
-      <div
-        id="botStrip"
-        style="
-          display: none;
-          align-items: center;
-          gap: 14px;
-          padding: 16px 20px;
-          background: var(--bg-card);
-          border: 1px solid var(--border);
-          border-radius: 12px;
-          margin-bottom: 28px;
-        "
-      >
-        <span id="botStripEmoji" style="font-size: 28px"></span>
+    <main class="channels-wrap channel-wizard-page">
+      <section class="glass-card channel-hero">
         <div>
-          <div
-            id="botStripName"
-            style="font-weight: 700; font-size: 16px"
-          ></div>
-          <div
-            id="botStripModel"
-            style="color: var(--text-2); font-size: 13px"
-          ></div>
+          <div class="wizard-eyebrow">Channel Connection Wizard</div>
+          <h1 id="pageTitle">Connect your bot in under five minutes.</h1>
+          <p id="pageSubtitle">
+            Choose a channel, sign in once, and Sharp AI takes care of routing,
+            validation, retries, and the inbox for you.
+          </p>
+          <div class="onboarding-strip" id="onboardingStrip"></div>
         </div>
-        <a
-          href="#"
-          id="botStripEdit"
-          style="
-            margin-left: auto;
-            color: var(--purple-l);
-            font-size: 13px;
-            text-decoration: none;
-          "
-          >✏️ Edit Bot</a
-        >
-      </div>
 
-      <div class="channels-grid" id="channelsGrid"></div>
-    </div>
-
-    <!-- WhatsApp QR Modal (Modern Scanner Edition) -->
-    <div
-      class="modal-overlay"
-      id="waModal"
-      onclick="if (event.target === this) closeWA();"
-    >
-      <div
-        class="modal-box"
-        style="max-width: 480px; text-align: center; padding: 40px"
-      >
-        <div class="modal-header" style="margin-bottom: 24px">
-          <div style="display: flex; align-items: center; gap: 12px">
-            <span style="font-size: 28px">💬</span>
-            <h3 style="margin: 0; font-size: 24px">Link WhatsApp Engine</h3>
+        <div class="hero-side">
+          <div class="hero-stat-card">
+            <div class="hero-stat-label">Selected Bot</div>
+            <div class="hero-stat-title" id="heroBotName">Loading...</div>
+            <div class="hero-stat-sub" id="heroBotMeta">
+              Preparing your channel wizard.
+            </div>
           </div>
-          <button class="modal-close" onclick="closeWA()">✕</button>
-        </div>
-
-        <p
-          id="waMainDesc"
-          style="color: var(--text-2); font-size: 14px; line-height: 1.6"
-        >
-          Scan this "Universal Engine QR" using your
-          <strong>WhatsApp App → Linked Devices</strong>
-          to initialize your AI agent on this number.
-        </p>
-
-        <div id="waMethodToggle" style="margin-bottom: 20px">
-          <button
-            class="cta-btn cta-ghost"
-            id="btnPairMobile"
-            onclick="toggleWAMethod('pair')"
-            style="padding: 6px 12px; font-size: 11px"
-          >
-            Link with Phone Number instead
-          </button>
-          <button
-            class="cta-btn cta-ghost"
-            id="btnPairQr"
-            onclick="toggleWAMethod('qr')"
-            style="padding: 6px 12px; font-size: 11px; display: none"
-          >
-            Back to QR Code
-          </button>
-        </div>
-
-        <div class="qr-wrapper" id="waQrWrapper">
-          <div
-            class="qr-scanner-overlay"
-            id="waScannerOverlay"
-            style="display: none"
-          >
-            <div class="scan-line"></div>
-            <div class="corner corner-tl"></div>
-            <div class="corner corner-tr"></div>
-            <div class="corner corner-bl"></div>
-            <div class="corner corner-br"></div>
+          <div class="hero-actions">
+            <a id="openInboxLink" href="inbox.html" class="cta-btn cta-primary"
+              >Open Universal Inbox</a
+            >
+            <a id="editBotLink" href="builder.html" class="cta-btn cta-ghost"
+              >Edit Bot</a
+            >
           </div>
+        </div>
+      </section>
 
-          <div id="waQrContainer" class="qr-image-fit">
-            <div class="typing-dots">
-              <span></span><span></span><span></span>
+      <section class="wizard-layout">
+        <div class="wizard-section">
+          <div>
+            <div class="section-kicker">Statuses</div>
+            <h2 class="section-title">Simple channel connections</h2>
+          </div>
+          <div class="wizard-card-list" id="channelCards"></div>
+        </div>
+
+        <aside class="wizard-section">
+          <div class="sidebar-card">
+            <div class="section-kicker">What happens next</div>
+            <div class="quick-list">
+              <div class="quick-list-item">
+                <div>
+                  <strong>Authenticate once</strong>
+                  <span>Login or scan QR where needed.</span>
+                </div>
+                <span>01</span>
+              </div>
+              <div class="quick-list-item">
+                <div>
+                  <strong>Sharp AI verifies</strong>
+                  <span>We handle validation and channel setup.</span>
+                </div>
+                <span>02</span>
+              </div>
+              <div class="quick-list-item">
+                <div>
+                  <strong>Messages arrive here</strong>
+                  <span>Every conversation lands in one inbox.</span>
+                </div>
+                <span>03</span>
+              </div>
             </div>
           </div>
 
-          <div id="waPairingDisplay" class="pairing-code-display">
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
-            <div class="code-box">—</div>
+          <div class="sidebar-card">
+            <div class="section-kicker">Recent Conversations</div>
+            <h2 class="section-title" style="font-size: 22px">
+              Universal inbox preview
+            </h2>
+            <div id="inboxPreview" class="inbox-preview-list"></div>
           </div>
+        </aside>
+      </section>
+    </main>
 
-          <div class="success-portal">✅</div>
-        </div>
-
-        <div
-          id="waPhoneInputWrap"
-          class="phone-input-wrap"
-          style="display: none"
-        >
-          <input
-            type="text"
-            id="waPhoneNumber"
-            class="phone-input"
-            placeholder="+1234567890"
-          />
-          <button class="cta-btn cta-primary" onclick="requestPairCode()">
-            Get Code
-          </button>
-        </div>
-
-        <div
-          id="waStatusBox"
-          style="
-            background: rgba(255, 255, 255, 0.03);
-            padding: 16px;
-            border-radius: 12px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-          "
-        >
-          <p
-            id="waStatusText"
-            style="
-              color: var(--text-2);
-              font-size: 13px;
-              font-weight: 600;
-              margin: 0;
-            "
-          >
-            Initializing secure session...
-          </p>
-          <div id="waRedirectMsg" class="redirect-notice">
-            🚀 <strong>Success!</strong> Redirecting to your bot messenger...
-          </div>
-        </div>
-
-        <button
-          class="cta-btn cta-ghost"
-          onclick="closeWA()"
-          style="width: 100%; margin-top: 24px"
-        >
-          Close Window
-        </button>
-      </div>
-    </div>
-
-    <!-- WhatsApp Share Modal -->
     <div
       class="modal-overlay"
-      id="waShareModal"
-      onclick="if (event.target === this) closeWAShare();"
+      id="wizardModal"
+      onclick="if (event.target === this) window.closeChannelWizard?.();"
     >
-      <div
-        class="modal-box"
-        style="max-width: 400px; text-align: center; padding: 40px"
-      >
-        <div
-          class="modal-header"
-          style="margin-bottom: 24px; justify-content: center"
-        >
-          <div style="display: flex; align-items: center; gap: 12px">
-            <span style="font-size: 28px">📲</span>
-            <h3 style="margin: 0; font-size: 24px">Scan to Chat</h3>
+      <div class="wizard-shell">
+        <div class="modal-header">
+          <div>
+            <div class="section-kicker" id="wizardKicker">Connect Channel</div>
+            <h3 id="wizardTitle">Loading...</h3>
           </div>
           <button
             class="modal-close"
-            onclick="closeWAShare()"
-            style="position: absolute; right: 20px"
+            onclick="window.closeChannelWizard?.()"
+            aria-label="Close wizard"
           >
-            ✕
+            ×
           </button>
         </div>
-
-        <p
-          style="
-            color: var(--text-2);
-            font-size: 14px;
-            line-height: 1.6;
-            margin-bottom: 20px;
-          "
-        >
-          Scan this code with any smartphone camera to open a direct WhatsApp
-          chat with your connected bot!
-        </p>
-
-        <div class="qr-wrapper" style="margin: 0 auto 20px auto">
-          <div class="qr-scanner-overlay">
-            <div class="scan-line"></div>
-            <div class="corner corner-tl"></div>
-            <div class="corner corner-tr"></div>
-            <div class="corner corner-bl"></div>
-            <div class="corner corner-br"></div>
+        <div class="wizard-body">
+          <div class="wizard-panel">
+            <h4>Status</h4>
+            <p id="wizardStatusText">Preparing wizard…</p>
           </div>
-          <div
-            class="qr-image-fit"
-            style="width: 200px; height: 200px; padding: 0"
-          >
-            <img
-              id="waShareQrImg"
-              src=""
-              alt="Share QR Code"
-              width="200"
-              height="200"
-              loading="lazy"
-              decoding="async"
-              style="
-                width: 100%;
-                height: 100%;
-                border-radius: 12px;
-                display: block;
-              "
-            />
+          <div class="wizard-panel" id="wizardActionPanel">
+            <h4>Action</h4>
+            <div id="wizardActionBody"></div>
           </div>
-        </div>
-
-        <div style="display: flex; gap: 10px; flex-direction: column">
-          <button
-            class="cta-btn cta-primary"
-            onclick="openWaShareLink()"
-            style="width: 100%"
-          >
-            ↗️ Open Link in Browser
-          </button>
-          <button
-            class="cta-btn cta-ghost"
-            onclick="closeWAShare()"
-            style="width: 100%"
-          >
-            ← Back
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Embed code modal -->
-    <div
-      class="modal-overlay"
-      id="embedModal"
-      onclick="if (event.target === this) closeEmbed();"
-    >
-      <div class="modal-box" style="max-width: 600px">
-        <div class="modal-header">
-          <h3>🌐 WebChat Embed Code</h3>
-          <button class="modal-close" onclick="closeEmbed()">✕</button>
-        </div>
-        <p class="modal-desc">
-          Paste this snippet into your website's <code>&lt;body&gt;</code> tag.
-          A chat bubble will appear for your visitors.
-        </p>
-        <div class="embed-code-box" id="embedCodeBox"></div>
-        <div style="display: flex; gap: 10px; margin-top: 24px">
-          <button
-            class="cta-btn cta-primary"
-            onclick="copyEmbedCode()"
-            style="flex: 1"
-          >
-            📋 Copy Code
-          </button>
-          <button
-            class="cta-btn cta-ghost"
-            onclick="closeEmbed()"
-            style="flex: 1"
-          >
-            ← Back
-          </button>
+          <div class="wizard-panel" id="wizardQrPanel" style="display: none">
+            <h4>QR Code</h4>
+            <div class="wizard-qr-wrap" id="wizardQrWrap"></div>
+          </div>
+          <div class="wizard-panel" id="wizardPairPanel" style="display: none">
+            <h4>Pair with phone number</h4>
+            <div class="wizard-phone">
+              <input
+                type="text"
+                id="pairPhoneInput"
+                class="form-input"
+                placeholder="+1 555 123 4567"
+              />
+              <button class="cta-btn cta-primary" id="pairPhoneBtn">
+                Get Code
+              </button>
+            </div>
+            <div class="pair-code" id="pairCodeBoxes" style="margin-top: 14px">
+              <span>-</span><span>-</span><span>-</span><span>-</span>
+              <span>-</span><span>-</span><span>-</span><span>-</span>
+            </div>
+          </div>
+          <div class="wizard-link-box" id="wizardLinkBox" style="display: none">
+            <div class="wizard-link" id="wizardLinkText"></div>
+            <button class="cta-btn cta-ghost" id="wizardCopyBtn">Copy</button>
+            <button class="cta-btn cta-primary" id="wizardOpenBtn">Open</button>
+          </div>
         </div>
       </div>
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js"></script>
+    <script type="module" src="channels-wizard.js"></script>
     <script src="animation.js" defer></script>
-    <script type="module">
-      import { auth, db } from "./firebase.js";
-      import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-
-      const params = new URLSearchParams(window.location.search);
-      const botId = params.get("id");
-      let bot = null;
-      let currentUser = null;
-      let discoveredTelegramChats = [];
-      let discoveredWhatsAppGroups = [];
-      let reporterSnapshot = null;
-      const API_BASE =
-        window.location.protocol === "file:"
-          ? "http://localhost:3001/api"
-          : "/api";
-
-      const CHANNELS_DEF = [
-        {
-          id: "whatsapp",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/whatsapp.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
-          name: "WhatsApp",
-          color: "#25D366",
-          desc: "Scan a QR code to link your own WhatsApp account. The bot will automatically reply to any private messages you receive.",
-          fields: [],
-          action: "connectWhatsApp",
-        },
-        {
-          id: "telegram",
-          icon: '<img src="https://cdn.jsdelivr.net/npm/simple-icons@v9/icons/telegram.svg" width="28" height="28" loading="lazy" decoding="async" style="filter: invert(1);"/>',
-          name: "Telegram",
-          color: "#229ED9",
-          desc: "Use Telegram Web to complete bot setup and permissions, then reconnect here.",
-          fields: [],
-          action: "connectTelegram",
-        },
-        {
-          id: "socialRelay",
-          icon: '<div style="font-size: 28px;">\uD83D\uDCE1</div>',
-          name: "Social Relay",
-          color: "#14b8a6",
-          desc: "Complete setup in Telegram Web and WhatsApp Web, then reconnect here to activate relay mode.",
-          fields: [],
-          action: "connectSocialRelay",
-        },
-        {
-          id: "cryptoBalanceReporter",
-          icon: '<div style="font-size: 28px;">\uD83D\uDCB0</div>',
-          name: "Exchange Reporter",
-          color: "#f59e0b",
-          desc: "Authorize in Telegram Web first, then reconnect here to start the daily balance reporter.",
-          fields: [],
-          action: "connectExchangeReporter",
-        },
-        {
-          id: "webchat",
-          icon: '<div style="font-size: 28px;">🌐</div>',
-          name: "WebChat Widget",
-          color: "#6366f1",
-          desc: "Embed a floating chat bubble on any website with one line of code. No signup required for visitors.",
-          fields: [],
-          embedOnly: true,
-        },
-      ];
-
-      async function resolveBotForChannels(id) {
-        const safeId = String(id || "").trim();
-        if (!safeId) {
-          return {
-            bot: null,
-            reason: { code: "invalid-id", message: "Missing bot id" },
-          };
-        }
-
-        const direct = await BotStore.get(safeId);
-        if (direct) return { bot: direct, reason: null };
-        const directReason = BotStore.lastGetError || null;
-
-        // Compatibility fallback when direct doc reads fail but owner query works.
-        const mine = await BotStore.getAll();
-        const fallback =
-          mine.find((item) => String(item?.id || "").trim() === safeId) || null;
-        if (fallback) return { bot: fallback, reason: null };
-
-        return {
-          bot: null,
-          reason: directReason || {
-            code: "not-found",
-            message: "No bot matched this id",
-          },
-        };
-      }
-
-      function botFromUrlParams(id) {
-        const safeId = String(id || "").trim();
-        if (!safeId) return null;
-
-        const name =
-          String(params.get("name") || "")
-            .trim()
-            .slice(0, 80) || "Recovered Bot";
-        const cat =
-          String(params.get("cat") || "")
-            .trim()
-            .slice(0, 40) || "support";
-        const model = normalizeModelForRuntime(
-          params.get("model") || "Llama 3",
-        );
-        const emoji =
-          String(params.get("emoji") || "")
-            .trim()
-            .slice(0, 10) || "🤖";
-
-        return {
-          id: safeId,
-          name,
-          cat,
-          model,
-          emoji,
-          desc: "",
-          systemPrompt: buildFallbackPrompt({ name, cat }),
-          channels: {},
-          active: true,
-          messageCount: 0,
-          createdAt: Date.now(),
-        };
-      }
-
-      async function recoverMissingBot(id) {
-        const candidate = botFromUrlParams(id);
-        if (!candidate) return null;
-        try {
-          return await BotStore.save(candidate);
-        } catch (err) {
-          console.error("[Channels] Failed to recover missing bot:", err);
-          return null;
-        }
-      }
-
-      onAuthStateChanged(auth, async (user) => {
-        if (!user) {
-          const next = encodeURIComponent(
-            `${window.location.pathname}${window.location.search}`,
-          );
-          window.location.href = `login.html?next=${next}`;
-          return;
-        }
-        currentUser = user;
-
-        if (botId) {
-          const lookup = await resolveBotForChannels(botId);
-          bot = lookup.bot;
-          if (bot) {
-            showBotStrip();
-            await initializeChannelSetupData();
-            renderChannels();
-          } else {
-            const canRecover =
-              !lookup.reason || lookup.reason.code === "not-found";
-            if (canRecover) {
-              const recovered = await recoverMissingBot(botId);
-              if (recovered) {
-                bot = recovered;
-                showToast(
-                  "Previous bot config was unavailable. Recovery profile created.",
-                  "info",
-                  "ℹ️",
-                );
-                showBotStrip();
-                await initializeChannelSetupData();
-                renderChannels();
-                return;
-              }
-            }
-
-            if (lookup.reason?.code && lookup.reason.code !== "not-found") {
-              showToast(
-                `Bot lookup failed (${lookup.reason.code}). Redirecting...`,
-                "error",
-                "⚠️",
-              );
-            } else {
-              showToast(
-                "Bot not found. Redirecting to dashboard...",
-                "error",
-                "⚠️",
-              );
-            }
-            setTimeout(() => {
-              window.location.href = "dashboard.html";
-            }, 1200);
-          }
-        } else {
-          renderChannels();
-        }
-      });
-
-      function normalizeModelLabel(raw) {
-        const model = String(raw || "").trim();
-        const norm = model.toLowerCase().replace(/\s+/g, " ");
-        if (
-          norm.includes("gemini 1.5") ||
-          norm.includes("gemini-1.5") ||
-          norm.includes("gemini 1.5 pro") ||
-          norm.includes("gemini 1.5 flash")
-        ) {
-          return "Gemini 2.0";
-        }
-        return model || "Unknown Model";
-      }
-
-      function normalizeModelForRuntime(raw) {
-        const display = normalizeModelLabel(raw);
-        return display === "Unknown Model" ? "Llama 3" : display;
-      }
-
-      function buildFallbackPrompt(currentBot) {
-        const name =
-          String(currentBot?.name || "this bot").trim() || "this bot";
-        const cat = String(currentBot?.cat || "support").trim() || "support";
-        return `You are an expert ${cat} assistant for ${name}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
-      }
-
-      function showBotStrip() {
-        if (!bot) return;
-        const strip = document.getElementById("botStrip");
-        if (strip) {
-          strip.style.display = "flex";
-          document.getElementById("botStripEmoji").textContent =
-            bot.emoji || "🤖";
-          document.getElementById("botStripName").textContent =
-            bot.name || "Bot";
-          document.getElementById("botStripModel").textContent =
-            normalizeModelLabel(bot.model);
-          document.getElementById("botStripEdit").href =
-            "builder.html?id=" + bot.id;
-        }
-      }
-
-      function esc(s) {
-        return String(s || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-      }
-
-      function escAttr(s) {
-        return esc(s).replace(/"/g, "&quot;");
-      }
-
-      function isConnected(ch) {
-        return !!bot?.channels?.[ch]?.connected;
-      }
-
-      function parseListField(raw) {
-        if (Array.isArray(raw)) {
-          return raw.map((v) => String(v || "").trim()).filter(Boolean);
-        }
-        return String(raw || "")
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean);
-      }
-
-      function maskToken(token) {
-        const val = String(token || "").trim();
-        if (!val) return "Not imported yet";
-        if (val.length <= 10) return "Imported";
-        return `${val.slice(0, 6)}...${val.slice(-4)}`;
-      }
-
-      function getRelayState() {
-        return bot?.channels?.socialRelay || {};
-      }
-
-      function getRelaySourceChatIds() {
-        const relay = getRelayState();
-        return parseListField(relay.sourceChatIds || relay.sr_source_ids);
-      }
-
-      function getRelayTelegramTargetIds() {
-        const relay = getRelayState();
-        return parseListField(
-          relay.telegramTargetChatIds || relay.sr_tg_target_ids,
-        );
-      }
-
-      function getRelayWhatsAppGroupIds() {
-        const relay = getRelayState();
-        return parseListField(relay.whatsappGroupIds || relay.sr_wa_group_ids);
-      }
-
-      function openTelegramWeb() {
-        window.open(
-          "https://web.telegram.org/a/",
-          "_blank",
-          "noopener,noreferrer",
-        );
-      }
-
-      function openWhatsAppWeb() {
-        window.open(
-          "https://web.whatsapp.com/",
-          "_blank",
-          "noopener,noreferrer",
-        );
-      }
-
-      window.openTelegramWeb = openTelegramWeb;
-      window.openWhatsAppWeb = openWhatsAppWeb;
-
-      async function refreshTelegramChats(showSuccessToast = false) {
-        if (!botId) return;
-        try {
-          const res = await fetch(`${API_BASE}/bots/${botId}/telegram/chats`);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Failed to fetch chats");
-          discoveredTelegramChats = Array.isArray(data.chats) ? data.chats : [];
-          if (showSuccessToast) {
-            showToast(
-              `Loaded ${discoveredTelegramChats.length} Telegram chats.`,
-              "success",
-              "✅",
-            );
-          }
-          renderChannels();
-        } catch (e) {
-          // Avoid noisy startup errors while loading channels screen.
-          if (showSuccessToast) {
-            const msg = String(e?.message || "").trim();
-            if (msg.toLowerCase() === "bot not found") {
-              showToast(
-                "Telegram is not deployed for this bot yet. Click Deploy Telegram Bot first.",
-                "info",
-                "ℹ️",
-              );
-              return;
-            }
-            showToast(msg || "Failed to fetch Telegram chats", "error", "❌");
-          }
-        }
-      }
-
-      async function refreshWhatsAppGroups(showSuccessToast = false) {
-        try {
-          const res = await fetch(`${API_BASE}/whatsapp/groups`);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Failed to fetch groups");
-          discoveredWhatsAppGroups = Array.isArray(data.groups)
-            ? data.groups
-            : [];
-          if (!data.connected && showSuccessToast) {
-            showToast(
-              "WhatsApp is not connected yet. Connect WhatsApp first.",
-              "info",
-              "ℹ️",
-            );
-          } else if (showSuccessToast) {
-            showToast(
-              `Loaded ${discoveredWhatsAppGroups.length} WhatsApp groups.`,
-              "success",
-              "✅",
-            );
-          }
-          renderChannels();
-        } catch (e) {
-          showToast(
-            e.message || "Failed to fetch WhatsApp groups",
-            "error",
-            "❌",
-          );
-        }
-      }
-
-      async function refreshReporterStatus(showSuccessToast = false) {
-        if (!botId || !bot) return;
-        try {
-          const res = await fetch(
-            `${API_BASE}/bots/${botId}/crypto-balance-reporter`,
-          );
-          if (res.status === 404) {
-            reporterSnapshot = null;
-            if (showSuccessToast) {
-              showToast(
-                "Reporter is not deployed yet. Click Open Web Setup first.",
-                "info",
-                "ℹ️",
-              );
-            }
-            renderChannels();
-            return;
-          }
-          const data = await res.json();
-          if (!res.ok)
-            throw new Error(data.error || "Failed to fetch reporter status");
-
-          reporterSnapshot = data;
-          const state = bot.channels?.cryptoBalanceReporter || {};
-          bot.channels = bot.channels || {};
-          bot.channels.cryptoBalanceReporter = {
-            ...state,
-            connected: true,
-            telegramChatId: data.telegramChatId || state.telegramChatId || "",
-            er_tg_chat_id: data.telegramChatId || state.er_tg_chat_id || "",
-            scheduleTime: data.scheduleTime || state.scheduleTime || "17:30",
-            er_schedule_time:
-              data.scheduleTime || state.er_schedule_time || "17:30",
-            timeZone: data.timeZone || state.timeZone || "Asia/Kolkata",
-            er_timezone: data.timeZone || state.er_timezone || "Asia/Kolkata",
-            hasBitmart: !!data?.exchanges?.bitmart,
-            hasCoinstore: !!data?.exchanges?.coinstore,
-            setupComplete: !!data.setupComplete,
-          };
-          await BotStore.save(bot);
-          if (showSuccessToast) {
-            showToast(
-              "Reporter status synced from Telegram setup.",
-              "success",
-              "✅",
-            );
-          }
-          renderChannels();
-        } catch (e) {
-          showToast(
-            e.message || "Failed to fetch reporter status",
-            "error",
-            "❌",
-          );
-        }
-      }
-
-      async function initializeChannelSetupData() {
-        await Promise.all([
-          refreshTelegramChats(false),
-          refreshWhatsAppGroups(false),
-          refreshReporterStatus(false),
-        ]).catch(() => {});
-      }
-
-      function getTelegramChatDisplayName(chat) {
-        const title = String(chat?.title || "").trim();
-        const username = String(chat?.username || "").trim();
-        const type = String(chat?.type || "").trim();
-        const suffix = type ? ` · ${type}` : "";
-        if (title) return `${title}${suffix}`;
-        if (username) return `${username}${suffix}`;
-        return `${chat?.id || "Unknown"}${suffix}`;
-      }
-
-      function renderSelectableItems(
-        items,
-        selectedIds,
-        toggleFnName,
-        emptyText,
-      ) {
-        if (!items.length) {
-          return `<div style="font-size:12px;color:var(--text-3);line-height:1.45">${emptyText}</div>`;
-        }
-        const selectedSet = new Set(selectedIds || []);
-        return items
-          .map((row) => {
-            const id = String(row?.id || "").trim();
-            if (!id) return "";
-            const checked = selectedSet.has(id) ? "checked" : "";
-            const label = esc(
-              row?.name ||
-                row?.title ||
-                row?.displayName ||
-                getTelegramChatDisplayName(row),
-            );
-            return `<label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.02);font-size:12px;line-height:1.35;cursor:pointer">
-              <input type="checkbox" value="${escAttr(id)}" ${checked} onchange="${toggleFnName}(this.value)" style="margin-top:2px"/>
-              <span>
-                <strong style="display:block;color:var(--text-1)">${label}</strong>
-                <span style="color:var(--text-3)">${esc(id)}</span>
-              </span>
-            </label>`;
-          })
-          .join("");
-      }
-
-      function getSetupGuideHtml(chId) {
-        if (chId === "telegram") {
-          const token =
-            bot?.channels?.telegram?.tg_token ||
-            bot?.channels?.telegram?.token ||
-            "";
-          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
-            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
-              <div><strong>Setup Flow</strong></div>
-              <div>1) Open Telegram Web and chat with @BotFather to create a bot.</div>
-              <div>2) Copy the bot token from BotFather reply.</div>
-              <div>3) Click <strong>Import Token from Clipboard</strong> below.</div>
-            </div>
-            <div style="margin-top:10px;font-size:12px;color:var(--text-3)">Imported token: <strong>${esc(maskToken(token))}</strong></div>
-            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-              <button class="cta-btn cta-ghost" onclick="openTelegramBotFather()" style="padding:8px 12px;font-size:12px">Open BotFather</button>
-              <button class="cta-btn cta-ghost" onclick="importTelegramTokenFromClipboard()" style="padding:8px 12px;font-size:12px">Import Token from Clipboard</button>
-              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
-            </div>
-          </div>`;
-        }
-
-        if (chId === "socialRelay") {
-          const sources = getRelaySourceChatIds();
-          const tgTargets = getRelayTelegramTargetIds();
-          const waTargets = getRelayWhatsAppGroupIds();
-          const tgItems = discoveredTelegramChats.map((chat) => ({
-            ...chat,
-            displayName: getTelegramChatDisplayName(chat),
-          }));
-          const sourceListHtml = renderSelectableItems(
-            tgItems,
-            sources,
-            "toggleRelaySourceChat",
-            "No Telegram chats discovered yet. In Telegram Web, add your bot to source chats and send one message, then refresh.",
-          );
-          const tgTargetListHtml = renderSelectableItems(
-            tgItems,
-            tgTargets,
-            "toggleRelayTelegramTargetChat",
-            "No Telegram target chats discovered yet. Add the bot to target groups in Telegram Web and refresh.",
-          );
-          const waListHtml = renderSelectableItems(
-            discoveredWhatsAppGroups,
-            waTargets,
-            "toggleRelayWhatsAppGroup",
-            "No WhatsApp groups found yet. Connect WhatsApp and open your groups in WhatsApp Web, then refresh.",
-          );
-
-          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
-            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
-              <div><strong>Setup Flow</strong></div>
-              <div>1) Open Telegram Web, add this bot to source and target groups/channels, and send one message in each.</div>
-              <div>2) Connect WhatsApp and open the groups where posts should be relayed.</div>
-              <div>3) Refresh lists and select source chats + target groups below.</div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-              <button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="padding:8px 12px;font-size:12px">Open Telegram Web</button>
-              <button class="cta-btn cta-ghost" onclick="openWhatsAppWeb()" style="padding:8px 12px;font-size:12px">Open WhatsApp Web</button>
-              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
-              <button class="cta-btn cta-ghost" onclick="refreshWhatsAppGroups(true)" style="padding:8px 12px;font-size:12px">Refresh WhatsApp Groups</button>
-            </div>
-            <div style="margin-top:12px">
-              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Allowed Source Chats</div>
-              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${sourceListHtml}</div>
-            </div>
-            <div style="margin-top:12px">
-              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Telegram Target Chats</div>
-              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${tgTargetListHtml}</div>
-            </div>
-            <div style="margin-top:12px">
-              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">WhatsApp Target Groups</div>
-              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${waListHtml}</div>
-            </div>
-          </div>`;
-        }
-
-        if (chId === "cryptoBalanceReporter") {
-          const state = bot?.channels?.cryptoBalanceReporter || {};
-          const chatId = String(
-            state.telegramChatId || state.er_tg_chat_id || "",
-          ).trim();
-          const chatOptions = discoveredTelegramChats.map((chat) => ({
-            id: chat.id,
-            displayName: getTelegramChatDisplayName(chat),
-          }));
-          const chatSelectionHtml = renderSelectableItems(
-            chatOptions,
-            chatId ? [chatId] : [],
-            "selectReporterChat",
-            "No Telegram chats discovered yet. In Telegram Web, send /chatid to the bot and refresh chats.",
-          );
-          const setupComplete = Boolean(
-            reporterSnapshot?.setupComplete || state.setupComplete,
-          );
-          const hasBitmart = Boolean(
-            reporterSnapshot?.exchanges?.bitmart || state.hasBitmart,
-          );
-          const hasCoinstore = Boolean(
-            reporterSnapshot?.exchanges?.coinstore || state.hasCoinstore,
-          );
-          const scheduleText = esc(
-            reporterSnapshot?.scheduleTime ||
-              state.scheduleTime ||
-              state.er_schedule_time ||
-              "17:30",
-          );
-          const tzText = esc(
-            reporterSnapshot?.timeZone ||
-              state.timeZone ||
-              state.er_timezone ||
-              "Asia/Kolkata",
-          );
-
-          return `<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02)">
-            <div style="font-size:12px;color:var(--text-2);line-height:1.45">
-              <div><strong>Setup Flow</strong></div>
-              <div>1) Deploy reporter bot here, then open Telegram Web and chat with your bot.</div>
-              <div>2) Configure in Telegram chat using commands below (no UI form fields needed).</div>
-              <div>3) Refresh status after each command.</div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-              <button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="padding:8px 12px;font-size:12px">Open Telegram Web</button>
-              <button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true)" style="padding:8px 12px;font-size:12px">Refresh Telegram Chats</button>
-              <button class="cta-btn cta-ghost" onclick="refreshReporterStatus(true)" style="padding:8px 12px;font-size:12px">Refresh Reporter Status</button>
-            </div>
-            <div style="margin-top:12px;font-size:12px;line-height:1.5;background:rgba(0,0,0,0.2);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.08)">
-              <div><strong>Telegram Commands</strong></div>
-              <div><code>/reporter status</code></div>
-              <div><code>/reporter chat 123456789</code></div>
-              <div><code>/reporter schedule 17:30 Asia/Kolkata</code></div>
-              <div><code>/reporter bitmart YOUR_BITMART_KEY</code></div>
-              <div><code>/reporter coinstore YOUR_KEY YOUR_SECRET</code></div>
-            </div>
-            <div style="margin-top:12px">
-              <div style="font-size:12px;color:var(--text-2);margin-bottom:6px">Select Destination Chat</div>
-              <div style="display:grid;gap:8px;max-height:170px;overflow:auto">${chatSelectionHtml}</div>
-            </div>
-            <div style="margin-top:12px;font-size:12px;color:var(--text-2);line-height:1.5">
-              <div>Schedule: <strong>${scheduleText} ${tzText}</strong></div>
-              <div>BitMart: <strong>${hasBitmart ? "Configured" : "Not configured"}</strong></div>
-              <div>Coinstore: <strong>${hasCoinstore ? "Configured" : "Not configured"}</strong></div>
-              <div>Ready: <strong>${setupComplete ? "Yes" : "No (run /reporter status in Telegram)"}</strong></div>
-            </div>
-          </div>`;
-        }
-
-        return "";
-      }
-
-      window.refreshTelegramChats = (showSuccessToast = true) =>
-        refreshTelegramChats(showSuccessToast);
-      window.refreshWhatsAppGroups = (showSuccessToast = true) =>
-        refreshWhatsAppGroups(showSuccessToast);
-      window.refreshReporterStatus = (showSuccessToast = true) =>
-        refreshReporterStatus(showSuccessToast);
-
-      window.openTelegramBotFather = function () {
-        window.open("https://t.me/BotFather", "_blank", "noopener,noreferrer");
-      };
-
-      window.importTelegramTokenFromClipboard = async function () {
-        if (
-          !navigator.clipboard ||
-          typeof navigator.clipboard.readText !== "function"
-        ) {
-          showToast(
-            "Clipboard read is not available in this browser.",
-            "error",
-            "❌",
-          );
-          return;
-        }
-        try {
-          const raw = String(await navigator.clipboard.readText()).trim();
-          const match = raw.match(/\d+:[A-Za-z0-9_-]{20,}/);
-          if (!match) {
-            showToast(
-              "Could not find a Telegram token in clipboard. Copy it from BotFather and try again.",
-              "error",
-              "⚠️",
-            );
-            return;
-          }
-          const token = String(match[0]).trim();
-          bot.channels = bot.channels || {};
-          bot.channels.telegram = {
-            ...(bot.channels.telegram || {}),
-            connected: Boolean(bot.channels.telegram?.connected),
-            tg_token: token,
-            token,
-          };
-          await BotStore.save(bot);
-          renderChannels();
-          showToast("Telegram token imported from clipboard.", "success", "✅");
-        } catch (e) {
-          showToast(e.message || "Failed to read clipboard", "error", "❌");
-        }
-      };
-
-      async function updateRelaySelections(patch) {
-        if (!bot) return;
-        const state = {
-          ...(bot.channels?.socialRelay || {}),
-          ...(patch || {}),
-        };
-        const sourceChatIds = parseListField(
-          state.sourceChatIds || state.sr_source_ids,
-        );
-        const telegramTargetChatIds = parseListField(
-          state.telegramTargetChatIds || state.sr_tg_target_ids,
-        );
-        const whatsappGroupIds = parseListField(
-          state.whatsappGroupIds || state.sr_wa_group_ids,
-        );
-        state.sourceChatIds = sourceChatIds;
-        state.telegramTargetChatIds = telegramTargetChatIds;
-        state.whatsappGroupIds = whatsappGroupIds;
-        state.sr_source_ids = sourceChatIds.join(",");
-        state.sr_tg_target_ids = telegramTargetChatIds.join(",");
-        state.sr_wa_group_ids = whatsappGroupIds.join(",");
-
-        bot.channels = bot.channels || {};
-        bot.channels.socialRelay = state;
-        await BotStore.save(bot);
-        renderChannels();
-      }
-
-      function toggleFromList(currentList, id) {
-        const next = new Set(parseListField(currentList));
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return [...next];
-      }
-
-      window.toggleRelaySourceChat = async function (chatId) {
-        const state = getRelayState();
-        const next = toggleFromList(
-          state.sourceChatIds || state.sr_source_ids,
-          String(chatId || "").trim(),
-        );
-        await updateRelaySelections({ sourceChatIds: next });
-      };
-
-      window.toggleRelayTelegramTargetChat = async function (chatId) {
-        const state = getRelayState();
-        const next = toggleFromList(
-          state.telegramTargetChatIds || state.sr_tg_target_ids,
-          String(chatId || "").trim(),
-        );
-        await updateRelaySelections({ telegramTargetChatIds: next });
-      };
-
-      window.toggleRelayWhatsAppGroup = async function (groupId) {
-        const state = getRelayState();
-        const next = toggleFromList(
-          state.whatsappGroupIds || state.sr_wa_group_ids,
-          String(groupId || "").trim(),
-        );
-        await updateRelaySelections({ whatsappGroupIds: next });
-      };
-
-      window.selectReporterChat = async function (chatId) {
-        if (!bot) return;
-        const cleanId = String(chatId || "").trim();
-        const state = {
-          ...(bot.channels?.cryptoBalanceReporter || {}),
-          telegramChatId: cleanId,
-          er_tg_chat_id: cleanId,
-        };
-        bot.channels = bot.channels || {};
-        bot.channels.cryptoBalanceReporter = state;
-        await BotStore.save(bot);
-        renderChannels();
-      };
-
-      function getConnectBtnLabel(ch, conn) {
-        if (conn) return "Reconnect Channel";
-        if (ch.id === "telegram") return "Deploy Telegram Bot";
-        if (ch.id === "socialRelay") return "Deploy Social Relay";
-        if (ch.id === "cryptoBalanceReporter") return "Deploy Reporter Bot";
-        if (ch.id === "whatsapp") return "Connect with QR";
-        return "Connect Now";
-      }
-
-      function renderChannels() {
-        const grid = document.getElementById("channelsGrid");
-        if (!grid) return;
-        grid.innerHTML = CHANNELS_DEF.map((ch) => {
-          const conn = isConnected(ch.id);
-          const statusHtml = ch.soon
-            ? '<span class="channel-status ch-soon">Coming Soon</span>'
-            : conn
-              ? '<span class="channel-status ch-connected">✓ Connected</span>'
-              : '<span class="channel-status">Not Connected</span>';
-
-          const fieldsHtml = ch.soon
-            ? ""
-            : (ch.fields || [])
-                .map(
-                  (f) =>
-                    `<div style="margin-bottom:10px">
-            <label style="font-size:12px;color:var(--text-2);display:block;margin-bottom:4px">${f.label}</label>
-            <input class="form-input" id="${f.id}" placeholder="${f.ph}" value="${esc(bot?.channels?.[ch.id]?.[f.id] || "")}" style="font-size:13px;padding:9px 12px"/>
-          </div>`,
-                )
-                .join("");
-          const setupGuideHtml = ch.soon ? "" : getSetupGuideHtml(ch.id);
-
-          const tgShareUrl =
-            bot?.channels?.[ch.id]?.botUrl ||
-            bot?.channels?.telegram?.botUrl ||
-            "";
-          const actionBtns = ch.soon
-            ? ""
-            : ch.embedOnly
-              ? `<button class="cta-btn cta-primary" onclick="showEmbed()" style="width:100%;margin-top:10px">Get Embed Code</button>`
-              : `<div style="display:flex; flex-direction:column; gap:10px; margin-top:15px">
-              ${["telegram", "socialRelay", "cryptoBalanceReporter"].includes(ch.id) ? `<button class="cta-btn cta-ghost" onclick="openTelegramWeb()" style="width:100%">Open Telegram Web</button>` : ""}
-              ${["whatsapp", "socialRelay"].includes(ch.id) ? `<button class="cta-btn cta-ghost" onclick="openWhatsAppWeb()" style="width:100%">Open WhatsApp Web</button>` : ""}
-              ${conn && ch.id === "whatsapp" ? `<button class="cta-btn cta-primary" onclick="showWAShareQR()" style="width:100%">Share Bot</button>` : ""}
-              ${conn && ["telegram", "socialRelay", "cryptoBalanceReporter"].includes(ch.id) && tgShareUrl ? `<button class="cta-btn cta-primary" onclick="showTGShareQR('${tgShareUrl}')" style="width:100%">Share Bot</button>` : ""}
-              ${conn && ch.id === "cryptoBalanceReporter" ? `<button class="cta-btn cta-ghost" onclick="runExchangeReporterNow()" style="width:100%">Run Report Now</button>` : ""}
-              ${ch.id === "cryptoBalanceReporter" ? `<button class="cta-btn cta-ghost" onclick="refreshReporterStatus(true)" style="width:100%">Sync Reporter Status</button>` : ""}
-              ${ch.id === "socialRelay" ? `<button class="cta-btn cta-ghost" onclick="refreshTelegramChats(true); refreshWhatsAppGroups(true);" style="width:100%">Sync Chat Lists</button>` : ""}
-              <button class="cta-btn cta-primary" onclick="${ch.action}('${ch.id}')" style="width:100%">${getConnectBtnLabel(ch, conn)}</button>
-              ${conn ? `<button class="cta-btn cta-danger" onclick="disconnectCh('${ch.id}')" style="width:100%; padding:10px; background:rgba(239, 68, 68, 0.1); border-color:rgba(239, 68, 68, 0.2)">Disconnect Channel</button>` : ""}
-            </div>`;
-
-          return `<div class="channel-card" style="${conn ? "border-color:" + ch.color + ";box-shadow:0 0 20px " + ch.color + "22" : ""}">
-          <div class="channel-head">
-            <span class="channel-icon">${ch.icon}</span>
-            <span class="channel-name">${ch.name}</span>
-            ${statusHtml}
-          </div>
-          <p class="channel-desc">${ch.desc}</p>
-          ${fieldsHtml}
-          ${setupGuideHtml}
-          ${actionBtns}
-        </div>`;
-        }).join("");
-      }
-
-      async function saveChannel(chId, data) {
-        if (!bot) {
-          showToast("No bot selected", "error", "⚠️");
-          return false;
-        }
-        bot.channels = bot.channels || {};
-        bot.channels[chId] = { ...data, connected: true };
-        await BotStore.save(bot);
-        renderChannels();
-        return true;
-      }
-
-      window.connectTelegram = async function (chId) {
-        const val = String(
-          bot?.channels?.telegram?.tg_token ||
-            bot?.channels?.telegram?.token ||
-            bot?.channels?.[chId]?.tg_token ||
-            "",
-        ).trim();
-        if (!val) {
-          showToast(
-            "Import a token from Telegram Web first: BotFather -> copy token -> Import Token from Clipboard.",
-            "info",
-            "ℹ️",
-          );
-          return;
-        }
-        if (!val.match(/^\d+:.{20,}$/)) {
-          openTelegramWeb();
-          showToast(
-            "Saved Telegram token is invalid. Open Telegram Web and regenerate it.",
-            "error",
-            "⚠️",
-          );
-          return;
-        }
-
-        showToast("Starting Telegram Bot...", "info", "⏳");
-        try {
-          const res = await fetch(
-            `${API_BASE}/bots/${botId}/channels/telegram`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                token: val,
-                name: bot?.name || "Bot",
-                model: normalizeModelForRuntime(bot?.model),
-                systemPrompt:
-                  String(bot?.systemPrompt || "").trim() ||
-                  buildFallbackPrompt(bot),
-                userId: currentUser?.uid || bot?.userId || "anonymous",
-              }),
-            },
-          );
-          const data = await res.json();
-          if (data.connected && data.botUrl) {
-            await saveChannel(chId, {
-              tg_token: val,
-              token: val,
-              botUrl: data.botUrl,
-            });
-            showToast("Telegram connected! ✈️", "success", "✈️");
-            await refreshTelegramChats(false);
-            showTGShareQR(data.botUrl);
-          } else if (data.connected) {
-            await saveChannel(chId, { tg_token: val, token: val });
-            showToast("Telegram connected! ✈️", "success", "✈️");
-            await refreshTelegramChats(false);
-          } else {
-            showToast(
-              data.error || "Failed to connect Telegram",
-              "error",
-              "❌",
-            );
-          }
-        } catch (e) {
-          showToast(e.message, "error", "❌");
-        }
-      };
-
-      window.connectSocialRelay = async function (chId) {
-        const relayState = bot?.channels?.socialRelay || {};
-        const token = String(
-          relayState.sr_token ||
-            relayState.token ||
-            bot?.channels?.telegram?.tg_token ||
-            bot?.channels?.telegram?.token ||
-            "",
-        ).trim();
-        const sourceChatIds = parseListField(
-          relayState.sr_source_ids || relayState.sourceChatIds,
-        );
-        const telegramTargetChatIds = parseListField(
-          relayState.sr_tg_target_ids || relayState.telegramTargetChatIds,
-        );
-        const whatsappGroupIds = parseListField(
-          relayState.sr_wa_group_ids || relayState.whatsappGroupIds,
-        );
-
-        if (!token || !token.match(/^\d+:.{20,}$/)) {
-          showToast(
-            "Deploy Telegram first and import the bot token from BotFather.",
-            "info",
-            "ℹ️",
-          );
-          return;
-        }
-        if (!sourceChatIds.length) {
-          showToast(
-            "Select at least one source chat from discovered Telegram chats.",
-            "error",
-            "⚠️",
-          );
-          return;
-        }
-        if (!telegramTargetChatIds.length && !whatsappGroupIds.length) {
-          showToast(
-            "Select at least one relay target: Telegram chat or WhatsApp group.",
-            "error",
-            "⚠️",
-          );
-          return;
-        }
-
-        showToast("Deploying Social Relay bot...", "info", "⏳");
-        try {
-          const res = await fetch(
-            `${API_BASE}/bots/${botId}/channels/social-relay`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                token,
-                sourceChatIds,
-                telegramTargetChatIds,
-                whatsappGroupIds,
-                userId: currentUser?.uid || bot?.userId || "anonymous",
-                name: bot?.name || "Bot",
-                model: normalizeModelForRuntime(bot?.model),
-                systemPrompt:
-                  String(bot?.systemPrompt || "").trim() ||
-                  buildFallbackPrompt(bot),
-              }),
-            },
-          );
-          const data = await res.json();
-          if (!res.ok || !data.connected) {
-            throw new Error(data.error || "Failed to connect Social Relay");
-          }
-
-          bot.channels = bot.channels || {};
-          bot.channels.telegram = {
-            ...(bot.channels.telegram || {}),
-            connected: true,
-            tg_token: token,
-            token,
-            botUrl: data.botUrl || bot?.channels?.telegram?.botUrl || "",
-          };
-          await saveChannel(chId, {
-            sr_token: token,
-            token,
-            sr_source_ids: sourceChatIds.join(","),
-            sr_tg_target_ids: (
-              data.telegramTargetChatIds || telegramTargetChatIds
-            ).join(","),
-            sr_wa_group_ids: (data.whatsappGroupIds || whatsappGroupIds).join(
-              ",",
-            ),
-            sourceChatIds,
-            telegramTargetChatIds:
-              data.telegramTargetChatIds || telegramTargetChatIds,
-            whatsappGroupIds: data.whatsappGroupIds || whatsappGroupIds,
-            botUrl: data.botUrl || "",
-          });
-
-          showToast("Social Relay connected.", "success", "📡");
-          await Promise.all([
-            refreshTelegramChats(false),
-            refreshWhatsAppGroups(false),
-          ]);
-          if (data.botUrl) showTGShareQR(data.botUrl);
-        } catch (e) {
-          showToast(
-            e.message || "Failed to connect Social Relay",
-            "error",
-            "❌",
-          );
-        }
-      };
-
-      window.connectExchangeReporter = async function (chId) {
-        const reporterState = bot?.channels?.cryptoBalanceReporter || {};
-        const token = String(
-          reporterState.er_tg_token ||
-            reporterState.token ||
-            bot?.channels?.telegram?.tg_token ||
-            bot?.channels?.telegram?.token ||
-            "",
-        ).trim();
-        const telegramChatId = String(
-          reporterState.er_tg_chat_id || reporterState.telegramChatId || "",
-        ).trim();
-        const scheduleTime = String(
-          reporterState.er_schedule_time ||
-            reporterState.scheduleTime ||
-            "17:30",
-        ).trim();
-        const timeZone = String(
-          reporterState.er_timezone || reporterState.timeZone || "Asia/Kolkata",
-        ).trim();
-        const bitmartApiKey = String(
-          reporterState.er_bitmart_key || reporterState.bitmartApiKey || "",
-        ).trim();
-        const coinstoreApiKey = String(
-          reporterState.er_coinstore_key || reporterState.coinstoreApiKey || "",
-        ).trim();
-        const coinstoreApiSecret = String(
-          reporterState.er_coinstore_secret ||
-            reporterState.coinstoreApiSecret ||
-            "",
-        ).trim();
-
-        if (!token || !token.match(/^\d+:.{20,}$/)) {
-          showToast(
-            "Deploy Telegram first and import bot token from BotFather.",
-            "info",
-            "ℹ️",
-          );
-          return;
-        }
-        if (!!coinstoreApiKey !== !!coinstoreApiSecret) {
-          showToast("Coinstore requires both key and secret", "error", "⚠️");
-          return;
-        }
-
-        showToast("Deploying Exchange Reporter setup bot...", "info", "⏳");
-        try {
-          const res = await fetch(
-            `${API_BASE}/bots/${botId}/channels/crypto-balance-reporter`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                token,
-                telegramChatId,
-                scheduleTime,
-                timeZone,
-                bitmartApiKey,
-                coinstoreApiKey,
-                coinstoreApiSecret,
-                setupMode: true,
-                userId: currentUser?.uid || bot?.userId || "anonymous",
-                name: bot?.name || "Bot",
-                model: normalizeModelForRuntime(bot?.model),
-                systemPrompt:
-                  String(bot?.systemPrompt || "").trim() ||
-                  buildFallbackPrompt(bot),
-              }),
-            },
-          );
-          const data = await res.json();
-          if (!res.ok || !data.connected) {
-            throw new Error(
-              data.error || "Failed to connect Exchange Reporter",
-            );
-          }
-
-          bot.channels = bot.channels || {};
-          bot.channels.telegram = {
-            ...(bot.channels.telegram || {}),
-            connected: true,
-            tg_token: token,
-            token,
-            botUrl: data.botUrl || bot?.channels?.telegram?.botUrl || "",
-          };
-          await saveChannel(chId, {
-            er_tg_token: token,
-            token,
-            er_tg_chat_id: telegramChatId,
-            er_schedule_time: data.scheduleTime || scheduleTime,
-            er_timezone: data.timeZone || timeZone,
-            er_bitmart_key: bitmartApiKey || "",
-            er_coinstore_key: coinstoreApiKey || "",
-            er_coinstore_secret: coinstoreApiSecret || "",
-            telegramChatId,
-            scheduleTime: data.scheduleTime || scheduleTime,
-            timeZone: data.timeZone || timeZone,
-            bitmartApiKey: bitmartApiKey || "",
-            coinstoreApiKey: coinstoreApiKey || "",
-            coinstoreApiSecret: coinstoreApiSecret || "",
-            botUrl: data.botUrl || "",
-            setupComplete: !!data.setupComplete,
-            hasBitmart: !!data?.exchanges?.bitmart,
-            hasCoinstore: !!data?.exchanges?.coinstore,
-          });
-
-          await refreshReporterStatus(false);
-          showToast(
-            data.setupComplete
-              ? "Exchange Reporter is configured and ready."
-              : "Reporter deployed. Complete setup in Telegram with /reporter commands.",
-            "success",
-            "💰",
-          );
-          if (data.botUrl) showTGShareQR(data.botUrl);
-        } catch (e) {
-          showToast(
-            e.message || "Failed to connect Exchange Reporter",
-            "error",
-            "❌",
-          );
-        }
-      };
-
-      window.runExchangeReporterNow = async function () {
-        if (!botId) {
-          showToast("No bot selected", "error", "⚠️");
-          return;
-        }
-        showToast("Running balance report...", "info", "⏳");
-        try {
-          const res = await fetch(
-            `${API_BASE}/bots/${botId}/crypto-balance-reporter/run`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-            },
-          );
-          const data = await res.json();
-          if (!res.ok || !data.success) {
-            throw new Error(data.error || "Failed to run report");
-          }
-          showToast("Balance report sent.", "success", "✅");
-        } catch (e) {
-          showToast(e.message || "Failed to run report", "error", "❌");
-        }
-      };
-      let waPollInterval = null;
-      let waInitTimeout = null;
-      let waCountdownInterval = null;
-      let waTimeLeft = 40;
-
-      window.connectWhatsApp = async function () {
-        const modal = document.getElementById("waModal");
-        modal.classList.add("open");
-        const statusText = document.getElementById("waStatusText");
-        const qrContainer = document.getElementById("waQrContainer");
-
-        waTimeLeft = 40;
-        if (waCountdownInterval) clearInterval(waCountdownInterval);
-        waCountdownInterval = setInterval(() => {
-          waTimeLeft--;
-          const c = document.getElementById("waCountdown");
-          if (c) {
-            if (waTimeLeft > 0) {
-              c.textContent = waTimeLeft + "s";
-            } else {
-              c.style.fontSize = "14px";
-              c.textContent = "Almost there, securing connection...";
-              clearInterval(waCountdownInterval);
-            }
-          }
-        }, 1000);
-
-        statusText.textContent = "Booting Engine & Requesting QR...";
-        qrContainer.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-3);font-size:13px;font-weight:600;gap:16px;">
-                <div class="loader-spinner"></div>
-                <div>Generating Secure QR...</div>
-                <div id="waCountdown" style="color:var(--purple-l);font-size:24px;font-weight:800;font-family:var(--font-title);text-align:center;">40s</div>
-            </div>`;
-        document.getElementById("waScannerOverlay").style.display = "none";
-
-        try {
-          await fetch(`${API_BASE}/whatsapp/connect`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ botId }),
-          });
-          startWAPolling();
-
-          // Advanced timeout check (Senior Dev style)
-          if (waInitTimeout) clearTimeout(waInitTimeout);
-          waInitTimeout = setTimeout(() => {
-            const status = document.getElementById("waStatusText").textContent;
-            if (status.includes("Initializing")) {
-              document.getElementById("waStatusText").textContent =
-                "⚠️ Server taking a bit long... attempting to force refresh.";
-              window.connectWhatsApp(); // Auto-retry once
-            }
-          }, 15000);
-        } catch (e) {
-          showToast("Failed to start WhatsApp", "error", "⚠️");
-          statusText.textContent = "Error: Could not reach server.";
-        }
-      };
-
-      window.toggleWAMethod = function (method) {
-        const isPair = method === "pair";
-        document.getElementById("waQrContainer").style.display = isPair
-          ? "none"
-          : "block";
-        document.getElementById("waPairingDisplay").style.display = isPair
-          ? "grid"
-          : "none";
-        document.getElementById("waPhoneInputWrap").style.display = isPair
-          ? "flex"
-          : "none";
-        document.getElementById("btnPairMobile").style.display = isPair
-          ? "none"
-          : "block";
-        document.getElementById("btnPairQr").style.display = isPair
-          ? "block"
-          : "none";
-        document.getElementById("waMainDesc").innerHTML = isPair
-          ? "Enter your mobile number to receive an 8-character pairing code. Enter this code in <strong>WhatsApp → Linked Devices → Link with Phone Number</strong>."
-          : 'Scan this "Universal Engine QR" using your <strong>WhatsApp App → Linked Devices</strong> to initialize your AI agent on this number.';
-      };
-
-      window.requestPairCode = async function () {
-        const num = document.getElementById("waPhoneNumber").value.trim();
-        if (!num) {
-          showToast("Please enter your phone number", "error", "⚠️");
-          return;
-        }
-
-        const btn = event.target;
-        const originalText = btn.textContent;
-        btn.textContent = "...";
-        btn.disabled = true;
-
-        try {
-          const res = await fetch(`${API_BASE}/whatsapp/pair`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ number: num }),
-          });
-          const data = await res.json();
-          if (data.code) {
-            const boxes = document.querySelectorAll(".code-box");
-            data.code.split("").forEach((char, i) => {
-              if (boxes[i]) boxes[i].textContent = char;
-            });
-            showToast("Pairing Code Generated!", "success", "🔑");
-          } else {
-            throw new Error(data.error || "Failed to get code");
-          }
-        } catch (e) {
-          showToast(e.message, "error", "❌");
-        } finally {
-          btn.textContent = originalText;
-          btn.disabled = false;
-        }
-      };
-
-      function startWAPolling() {
-        if (waPollInterval) clearInterval(waPollInterval);
-        let failCount = 0;
-
-        waPollInterval = setInterval(async () => {
-          try {
-            const res = await fetch(`${API_BASE}/whatsapp/status`);
-            const { status, number, pairingCode } = await res.json();
-            const statusText = document.getElementById("waStatusText");
-            const qrContainer = document.getElementById("waQrContainer");
-
-            // If we have a code from backend (e.g. from a previous attempt)
-            if (
-              pairingCode &&
-              document.getElementById("waPairingDisplay").style.display ===
-                "grid"
-            ) {
-              const boxes = document.querySelectorAll(".code-box");
-              pairingCode.split("").forEach((char, i) => {
-                if (boxes[i]) boxes[i].textContent = char;
-              });
-            }
-
-            if (status === "qr") {
-              if (waCountdownInterval) clearInterval(waCountdownInterval);
-              statusText.innerHTML = `<span style="color:var(--purple-l)">●</span> Ready to connect...`;
-              const qrRes = await fetch(`${API_BASE}/whatsapp/qr`);
-              const { qr } = await qrRes.json();
-              if (qr && !qrContainer.querySelector("img")) {
-                qrContainer.innerHTML = `<img src="${qr}" alt="WhatsApp connect QR" width="220" height="220" loading="lazy" decoding="async" style="width:100%;height:100%;border-radius:8px;"/>`;
-                document.getElementById("waScannerOverlay").style.display =
-                  "block";
-                if (waInitTimeout) clearTimeout(waInitTimeout);
-              }
-            } else if (status === "connected") {
-              statusText.style.display = "none";
-              document
-                .getElementById("waQrWrapper")
-                .classList.add("connected-state");
-              document.getElementById("waRedirectMsg").style.display = "block";
-
-              showToast("WhatsApp Engine Linked!", "success", "💬");
-              clearInterval(waPollInterval);
-              if (waInitTimeout) clearTimeout(waInitTimeout);
-
-              // Save channel state
-              await saveChannel("whatsapp", { connected: true, number });
-              await refreshWhatsAppGroups(false);
-
-              // Smooth Delay redirect to WhatsApp Messenger (Senior Dev touch)
-              setTimeout(() => {
-                if (number) {
-                  window.open(`https://wa.me/${number}`, "_blank");
-                }
-                setTimeout(closeWA, 500);
-              }, 2500);
-            } else if (status === "loading") {
-              statusText.innerHTML = `<span style="color:var(--gold)">●</span> Booting Puppeteer Instance...`;
-            }
-          } catch (e) {
-            console.error("WA Polling error", e);
-            failCount++;
-            if (failCount > 10) {
-              clearInterval(waPollInterval);
-              document.getElementById("waStatusText").textContent =
-                "Connection lost. Please try again.";
-            }
-          }
-        }, 1000); // Poll faster (1s) for smoother experience
-      }
-
-      window.closeWA = function () {
-        document.getElementById("waModal").classList.remove("open");
-        if (waPollInterval) clearInterval(waPollInterval);
-        if (waInitTimeout) clearTimeout(waInitTimeout);
-        if (waCountdownInterval) clearInterval(waCountdownInterval);
-      };
-
-      window.disconnectCh = async function (chId) {
-        if (!bot) return;
-        if (chId === "whatsapp") {
-          await fetch(`${API_BASE}/whatsapp/disconnect`, { method: "POST" });
-        }
-        if (chId === "cryptoBalanceReporter") {
-          try {
-            await fetch(
-              `${API_BASE}/bots/${botId}/channels/crypto-balance-reporter/disconnect`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-              },
-            );
-          } catch (err) {
-            console.warn("Reporter disconnect request failed:", err);
-          }
-          reporterSnapshot = null;
-        }
-        bot.channels = bot.channels || {};
-        bot.channels[chId] = { connected: false };
-        await BotStore.save(bot);
-        renderChannels();
-        showToast("Channel disconnected", "info", "🔌");
-      };
-
-      window.showEmbed = async function () {
-        if (!bot?.id) {
-          showToast("Select a bot first", "error", "⚠️");
-          return;
-        }
-
-        const runtimeOrigin =
-          window.location.protocol === "file:"
-            ? "http://localhost:3001"
-            : window.location.origin;
-
-        try {
-          const connectRes = await fetch(
-            `${API_BASE}/bots/${bot.id}/channels/webchat`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                name: bot?.name || "Bot",
-                model: normalizeModelForRuntime(bot?.model),
-                systemPrompt:
-                  String(bot?.systemPrompt || "").trim() ||
-                  buildFallbackPrompt(bot),
-                userId: currentUser?.uid || bot?.userId || "anonymous",
-              }),
-            },
-          );
-          const connectData = await connectRes.json();
-          if (!connectRes.ok || !connectData.connected) {
-            throw new Error(connectData.error || "Failed to enable webchat");
-          }
-
-          await saveChannel("webchat", {
-            connected: true,
-            embedUrl: connectData.embedUrl || `${runtimeOrigin}/embed.js`,
-          });
-        } catch (e) {
-          showToast(e.message || "Failed to enable webchat", "error", "❌");
-          return;
-        }
-
-        const id = bot?.id || "demo";
-        const name = bot?.name || "My Bot";
-        const safeName = String(name).replace(/"/g, "&quot;");
-        const embedUrl =
-          bot?.channels?.webchat?.embedUrl || `${runtimeOrigin}/embed.js`;
-        const code = `<script src="${embedUrl}"
-  data-bot-id="${id}"
-  data-bot-name="${safeName}"
-  data-api-base="${runtimeOrigin}"
-  data-primary-color="#7c3aed"
-  data-position="bottom-right">
-<\/script>`;
-        const box = document.getElementById("embedCodeBox");
-        if (box) box.textContent = code;
-        const modal = document.getElementById("embedModal");
-        if (modal) modal.classList.add("open");
-      };
-      window.closeEmbed = function () {
-        const modal = document.getElementById("embedModal");
-        if (modal) modal.classList.remove("open");
-      };
-      window.copyEmbedCode = function () {
-        const box = document.getElementById("embedCodeBox");
-        if (box) copyToClipboard(box.textContent, "Embed code copied!");
-      };
-
-      window.showWAShareQR = async function () {
-        if (
-          !bot ||
-          !bot.channels ||
-          !bot.channels.whatsapp ||
-          !bot.channels.whatsapp.number
-        ) {
-          showToast(
-            "WhatsApp number not found. Please reconnect.",
-            "error",
-            "⚠️",
-          );
-          return;
-        }
-        const number = bot.channels.whatsapp.number;
-        const waUrl = `https://wa.me/${number}?text=Hello`;
-
-        try {
-          const res = await fetch(
-            `${API_BASE}/qr?data=${encodeURIComponent(waUrl)}`,
-          );
-          const data = await res.json();
-          document.getElementById("waShareQrImg").src = data.qr;
-          document
-            .getElementById("waShareQrImg")
-            .setAttribute("data-url", waUrl);
-          document.querySelector("#waShareModal h3").textContent =
-            "Scan to Chat";
-          document.querySelector("#waShareModal p").textContent =
-            "Scan this code with any smartphone camera to open a direct WhatsApp chat with your connected bot!";
-          document.getElementById("waShareModal").classList.add("open");
-        } catch (e) {
-          showToast("Failed to generate Universal QR", "error", "❌");
-        }
-      };
-
-      window.showTGShareQR = async function (url) {
-        if (!url) {
-          showToast("Bot URL not found. Please reconnect.", "error", "⚠️");
-          return;
-        }
-        try {
-          const res = await fetch(
-            `${API_BASE}/qr?data=${encodeURIComponent(url)}`,
-          );
-          const data = await res.json();
-          document.getElementById("waShareQrImg").src = data.qr;
-          document.getElementById("waShareQrImg").setAttribute("data-url", url);
-          document.querySelector("#waShareModal h3").textContent =
-            "Scan to Start Bot";
-          document.querySelector("#waShareModal p").textContent =
-            'Scan this \"Universal Engine QR\" with your camera to open your bot in Telegram!';
-          document.getElementById("waShareModal").classList.add("open");
-        } catch (e) {
-          showToast("Failed to generate Universal QR", "error", "❌");
-        }
-      };
-
-      window.closeWAShare = function () {
-        document.getElementById("waShareModal").classList.remove("open");
-      };
-
-      window.openWaShareLink = function () {
-        const url = document
-          .getElementById("waShareQrImg")
-          .getAttribute("data-url");
-        if (url) window.open(url, "_blank");
-      };
-
-      // Initialize fallback if platform.js didn't render it
-      renderChannels();
-    </script>
   </body>
 </html>

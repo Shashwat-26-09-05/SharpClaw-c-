@@ -28,6 +28,9 @@ const cors = require("cors");
 const { v4: uuidv4 } = require("uuid");
 const bcrypt = require("bcryptjs");
 const rateLimit = require("express-rate-limit");
+const {
+  createChannelConnectorService,
+} = require("./channel-connector-service");
 
 // ── AI SDK Imports ────────────────────────────────────────────────────────────
 
@@ -35,6 +38,7 @@ let openaiClient, anthropicClient, googleClient, groqClient;
 const huggingFaceApiKey =
   process.env.HUGGINGFACE_API_KEY || process.env.HF_API_KEY || "";
 const WhatsApp = require("./whatsapp-handler");
+let channelService = null;
 
 try {
   const OpenAI = require("openai");
@@ -2140,6 +2144,29 @@ function normalizeWhatsAppGroupIds(raw) {
     .map((id) => (id.includes("@") ? id : `${id}@g.us`));
 }
 
+channelService = createChannelConnectorService({
+  getBotById,
+  upsertBotForChannelConnect,
+  persistBot(bot) {
+    if (!bot || !bot.id) return bot;
+    bot.updatedAt = Date.now();
+    botsStore.set(bot.id, bot);
+    syncWebchatConfig(bot);
+    return bot;
+  },
+  getSession,
+  getAIResponse,
+  recordUsage,
+  normalizeUsageId,
+});
+
+function getRequestContext(req) {
+  return {
+    protocol: req.protocol,
+    host: req.get("host"),
+  };
+}
+
 function inferImageMimeType(filePath = "") {
   const ext = path.extname(String(filePath || "").toLowerCase());
   if (ext === ".png") return "image/png";
@@ -2880,6 +2907,210 @@ app.get("/api/bots/:id/telegram/chats", (req, res) => {
   });
 });
 
+app.get("/api/bots/:id/channel-connections", async (req, res) => {
+  try {
+    const bot = upsertBotForChannelConnect(req.params.id, req.query || {});
+    if (!bot) return res.status(400).json({ error: "Invalid bot id" });
+    const channels = await channelService.listChannelStatuses(
+      bot.id,
+      getRequestContext(req),
+    );
+    res.json({
+      botId: bot.id,
+      channels,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to load channels" });
+  }
+});
+
+app.get(
+  "/api/bots/:id/channel-connections/:channel/status",
+  async (req, res) => {
+    try {
+      const bot = upsertBotForChannelConnect(req.params.id, req.query || {});
+      if (!bot) return res.status(400).json({ error: "Invalid bot id" });
+      const connection = await channelService.getConnectionStatus(
+        bot.id,
+        req.params.channel,
+        getRequestContext(req),
+      );
+      res.json(connection);
+    } catch (err) {
+      res.status(400).json({ error: err.message || "Failed to load status" });
+    }
+  },
+);
+
+app.post(
+  "/api/bots/:id/channel-connections/:channel/connect",
+  async (req, res) => {
+    try {
+      const payload = req.body || {};
+      const bot = upsertBotForChannelConnect(req.params.id, payload);
+      if (!bot) return res.status(400).json({ error: "Invalid bot id" });
+      const connection = await channelService.connect(
+        bot.id,
+        req.params.channel,
+        payload,
+        getRequestContext(req),
+      );
+      res.json({
+        success: true,
+        botId: bot.id,
+        connection,
+      });
+    } catch (err) {
+      res
+        .status(400)
+        .json({ error: err.message || "Failed to connect channel" });
+    }
+  },
+);
+
+app.post(
+  "/api/bots/:id/channel-connections/:channel/disconnect",
+  async (req, res) => {
+    try {
+      const connection = await channelService.disconnect(
+        req.params.id,
+        req.params.channel,
+        req.body || {},
+        getRequestContext(req),
+      );
+      res.json({
+        success: true,
+        botId: req.params.id,
+        connection,
+      });
+    } catch (err) {
+      res
+        .status(400)
+        .json({ error: err.message || "Failed to disconnect channel" });
+    }
+  },
+);
+
+app.get("/api/bots/:id/channel-connections/:channel/qr", async (req, res) => {
+  try {
+    const botId = String(req.params.id || "").trim();
+    const channel = String(req.params.channel || "")
+      .trim()
+      .toLowerCase();
+    if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+
+    if (channel === "whatsapp") {
+      const qr = await WhatsApp.getQrDataURL(botId);
+      if (!qr) return res.status(404).json({ error: "QR not available" });
+      return res.json({ qr });
+    }
+
+    const status = await channelService.getConnectionStatus(
+      botId,
+      channel,
+      getRequestContext(req),
+    );
+    const shareUrl = String(
+      status?.metadata?.shareUrl || status?.metadata?.botUrl || "",
+    ).trim();
+    if (!shareUrl) {
+      return res.status(404).json({ error: "QR not available" });
+    }
+
+    const qrcode = require("qrcode");
+    const qr = await qrcode.toDataURL(shareUrl, { margin: 2, scale: 8 });
+    res.json({ qr });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to generate QR" });
+  }
+});
+
+app.post(
+  "/api/bots/:id/channel-connections/whatsapp/pair",
+  async (req, res) => {
+    const botId = String(req.params.id || "").trim();
+    const number = String(req.body?.number || "").trim();
+    if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+    if (!number) {
+      return res.status(400).json({ error: "Phone number required" });
+    }
+
+    try {
+      const result = await WhatsApp.requestPairingCode(botId, number);
+      if (result?.error) {
+        return res.status(500).json({ error: result.error });
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+);
+
+app.post(
+  "/api/bots/:id/channel-connections/:channel/webhook",
+  async (req, res) => {
+    try {
+      const result = await channelService.receiveWebhook(
+        req.params.channel,
+        req.params.id,
+        req.body || {},
+        getRequestContext(req),
+      );
+      res.json({ success: true, result });
+    } catch (err) {
+      res.status(400).json({ error: err.message || "Webhook handling failed" });
+    }
+  },
+);
+
+app.get("/api/inbox", (req, res) => {
+  const botId = String(req.query.botId || "").trim();
+  const conversations = channelService.listInbox(botId);
+  res.json({
+    botId: botId || null,
+    count: conversations.length,
+    conversations,
+  });
+});
+
+app.get("/api/inbox/:conversationId", (req, res) => {
+  const conversation = channelService.getConversation(
+    req.params.conversationId,
+  );
+  if (!conversation) {
+    return res.status(404).json({ error: "Conversation not found" });
+  }
+  res.json(conversation);
+});
+
+app.post("/api/inbox/:conversationId/read", (req, res) => {
+  const conversation = channelService.markConversationRead(
+    req.params.conversationId,
+  );
+  if (!conversation) {
+    return res.status(404).json({ error: "Conversation not found" });
+  }
+  res.json(conversation);
+});
+
+app.post("/api/inbox/:conversationId/reply", async (req, res) => {
+  const text = String(req.body?.text || "").trim();
+  if (!text) return res.status(400).json({ error: "text is required" });
+  try {
+    const conversation = await channelService.sendInboxReply(
+      req.params.conversationId,
+      text,
+    );
+    res.json({
+      success: true,
+      conversation,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Reply failed" });
+  }
+});
+
 // POST /api/bots/:id/channels/telegram — connect Telegram
 app.post("/api/bots/:id/channels/telegram", async (req, res) => {
   const payload = req.body || {};
@@ -3435,130 +3666,67 @@ app.post("/api/bots/:id/channels/slack", (req, res) => {
 });
 
 // POST /api/bots/:id/channels/webchat - connect embeddable website widget
-app.post("/api/bots/:id/channels/webchat", (req, res) => {
-  const { name, model, systemPrompt, userId } = req.body || {};
-  const botId = String(req.params.id || "").trim();
-  if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+app.post("/api/bots/:id/channels/webchat", async (req, res) => {
+  try {
+    const payload = req.body || {};
+    const bot = upsertBotForChannelConnect(req.params.id, payload);
+    if (!bot) return res.status(400).json({ error: "Invalid bot id" });
 
-  let bot = botsStore.get(botId);
-  if (!bot) {
-    bot = {
-      id: botId,
-      name: (name && String(name).trim().slice(0, 80)) || "Bot",
-      emoji: "🤖",
-      desc: "",
-      cat: "support",
-      model: normalizeBotModelLabel(model || "Llama 3"),
-      systemPrompt: sanitizeBotSystemPrompt(
-        systemPrompt,
-        name || "Bot",
-        "support",
-      ),
-      creativity: 50,
-      responseLen: "medium",
-      channels: {},
-      active: true,
-      ownerUserId: normalizeUsageId(userId, "anonymous"),
-      messageCount: 0,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  if (name && String(name).trim()) bot.name = String(name).trim().slice(0, 80);
-  if (model && String(model).trim()) bot.model = normalizeBotModelLabel(model);
-  if (systemPrompt !== undefined) {
-    bot.systemPrompt = sanitizeBotSystemPrompt(
-      systemPrompt,
-      bot.name,
-      bot.cat || "support",
+    const connection = await channelService.connect(
+      bot.id,
+      "webchat",
+      payload,
+      getRequestContext(req),
     );
+
+    return res.json({
+      connected: connection.connected,
+      channel: "webchat",
+      botId: bot.id,
+      embedUrl: connection.metadata?.embedUrl || "/embed.js",
+    });
+  } catch (err) {
+    return res
+      .status(400)
+      .json({ error: err.message || "Failed to enable webchat" });
   }
-  if (userId) bot.ownerUserId = normalizeUsageId(userId, "anonymous");
-
-  bot.channels = bot.channels || {};
-  bot.channels.webchat = { connected: true, connectedAt: Date.now() };
-  bot.updatedAt = Date.now();
-  botsStore.set(bot.id, bot);
-  syncWebchatConfig(bot);
-
-  const host = req.get("host");
-  const embedUrl = host ? `${req.protocol}://${host}/embed.js` : "/embed.js";
-
-  res.json({
-    connected: true,
-    channel: "webchat",
-    botId: bot.id,
-    embedUrl,
-  });
 });
 
 // POST /api/bots/:id/webchat/message - widget runtime message endpoint
 app.post("/api/bots/:id/webchat/message", async (req, res) => {
-  const bot = getBotById(req.params.id);
-  if (!bot) {
-    return res.status(404).json({
-      error:
-        "Bot not found. Re-open Channels and regenerate your embed code once.",
-    });
-  }
-
-  const { message, sessionId, visitorId, userId } = req.body || {};
-  if (!message || !String(message).trim()) {
+  const payload = req.body || {};
+  if (!payload.message || !String(payload.message).trim()) {
     return res.status(400).json({ error: "message is required" });
   }
 
-  const visitorSessionSeed = normalizeUsageId(
-    sessionId || visitorId,
-    uuidv4().slice(0, 12),
-  );
-  const webSessionId = `webchat-${bot.id}-${visitorSessionSeed}`;
-  const session = getSession(webSessionId);
-  const inputText = String(message).trim();
-  session.messages.push({ role: "user", content: inputText });
+  try {
+    const bot =
+      getBotById(req.params.id) ||
+      upsertBotForChannelConnect(req.params.id, payload);
+    if (!bot) {
+      return res.status(404).json({
+        error:
+          "Bot not found. Re-open Channels and regenerate your web chat once.",
+      });
+    }
 
-  const webchatPrompt = `${bot.systemPrompt || `You are ${bot.name}.`}
+    const result = await channelService.handleWebchatMessage(
+      bot.id,
+      payload,
+      getRequestContext(req),
+    );
 
-Channel Context: Website chat widget.
-- Keep replies concise and clear for website visitors.
-- Ask one focused follow-up question when details are missing.
-- Use plain text and short bullet points when useful.
-- Keep the response aligned to the bot's role and domain.`;
-
-  const outputText = await getAIResponse(
-    inputText,
-    bot.model,
-    session.messages.slice(0, -1),
-    webchatPrompt,
-  );
-  session.messages.push({ role: "assistant", content: outputText });
-
-  bot.messageCount = (bot.messageCount || 0) + 1;
-  bot.channels = bot.channels || {};
-  if (!bot.channels.webchat) {
-    bot.channels.webchat = { connected: true, connectedAt: Date.now() };
+    return res.json({
+      reply: result.reply,
+      sessionId: result.sessionId,
+      botId: bot.id,
+      model: bot.model,
+    });
+  } catch (err) {
+    return res
+      .status(500)
+      .json({ error: err.message || "Webchat message failed" });
   }
-  bot.updatedAt = Date.now();
-  botsStore.set(bot.id, bot);
-  syncWebchatConfig(bot);
-
-  const usageUserId = normalizeUsageId(userId || bot.ownerUserId, "anonymous");
-  recordUsage({
-    userId: usageUserId,
-    botId: bot.id,
-    channel: "webchat",
-    model: bot.model,
-    inputText,
-    outputText,
-    sessionId: webSessionId,
-  });
-
-  res.json({
-    reply: outputText,
-    sessionId: webSessionId,
-    botId: bot.id,
-    model: bot.model,
-  });
 });
 
 // POST /api/bots/:id/message — send a test message to a bot and stream back reply

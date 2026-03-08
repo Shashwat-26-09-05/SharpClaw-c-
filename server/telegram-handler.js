@@ -2,6 +2,7 @@ const TelegramBot = require("node-telegram-bot-api");
 
 // Store active bots by botId
 const activeBots = new Map();
+const botUsernamesById = new Map();
 const observedChatsByBotId = new Map();
 const TELEGRAM_MAX_MESSAGE = 3900;
 const TELEGRAM_CAPTION_MAX = 1024;
@@ -144,6 +145,16 @@ function getActiveBot(botId) {
   return activeBots.get(botId) || null;
 }
 
+function getTelegramBotStatus(botId) {
+  const safeBotId = String(botId || "").trim();
+  const bot = safeBotId ? activeBots.get(safeBotId) : null;
+  return {
+    active: Boolean(bot),
+    username: safeBotId ? botUsernamesById.get(safeBotId) || "" : "",
+    observedChats: listTelegramChats(safeBotId).length,
+  };
+}
+
 async function createPollingBot(botId, token) {
   if (activeBots.has(botId)) {
     await stopTelegramBot(botId);
@@ -235,10 +246,12 @@ async function startTelegramBot(botId, token, aiCallback) {
     });
 
     const me = await bot.getMe();
+    botUsernamesById.set(botId, String(me?.username || "").trim());
     console.log(`[Telegram] Bot started for ${botId} (@${me.username})`);
     return { success: true, username: me.username };
   } catch (err) {
     activeBots.delete(botId);
+    botUsernamesById.delete(botId);
     console.error(`[Telegram] Failed to start bot for ${botId}:`, err);
     return { success: false };
   }
@@ -361,11 +374,81 @@ async function startTelegramRelayBot(
     });
 
     const me = await bot.getMe();
+    botUsernamesById.set(botId, String(me?.username || "").trim());
     console.log(`[Telegram Relay] Bot started for ${botId} (@${me.username})`);
     return { success: true, username: me.username };
   } catch (err) {
     activeBots.delete(botId);
+    botUsernamesById.delete(botId);
     console.error(`[Telegram Relay] Failed to start bot for ${botId}:`, err);
+    return { success: false };
+  }
+}
+
+async function startTelegramGatewayBot(botId, token, eventCallback) {
+  try {
+    const bot = await createPollingBot(botId, token);
+
+    bot.on("message", async (msg) => {
+      const chatId = String(msg?.chat?.id || "").trim();
+      const text = String(msg?.text || msg?.caption || "").trim();
+      rememberChatMeta(botId, msg);
+
+      if (!chatId) return;
+
+      const startPayload = text.startsWith("/start")
+        ? String(text.split(/\s+/).slice(1).join(" ") || "").trim()
+        : "";
+      const chatMeta = {
+        chatId,
+        text,
+        startPayload,
+        chatType: inferChatType(msg?.chat || {}, chatId),
+        chatTitle: inferChatTitle(msg?.chat || {}, chatId),
+        chatUsername: String(msg?.chat?.username || "").trim(),
+        rawMessage: msg,
+      };
+
+      try {
+        const response = await eventCallback(chatMeta);
+        const message =
+          typeof response === "string"
+            ? response
+            : response && typeof response.text === "string"
+              ? response.text
+              : "";
+        if (message) {
+          await sendTelegramText(bot, chatId, message);
+        }
+      } catch (err) {
+        console.error("[Telegram Gateway] Error handling message:", err);
+        await sendTelegramText(
+          bot,
+          chatId,
+          "Sorry, something went wrong while connecting this bot.",
+        ).catch((sendErr) =>
+          console.error(
+            "[Telegram Gateway] Error sending failure message:",
+            sendErr.message,
+          ),
+        );
+      }
+    });
+
+    bot.on("polling_error", (error) => {
+      console.error("[Telegram Gateway Polling Error]", error.message);
+    });
+
+    const me = await bot.getMe();
+    botUsernamesById.set(botId, String(me?.username || "").trim());
+    console.log(
+      `[Telegram Gateway] Bot started for ${botId} (@${me.username})`,
+    );
+    return { success: true, username: me.username };
+  } catch (err) {
+    activeBots.delete(botId);
+    botUsernamesById.delete(botId);
+    console.error(`[Telegram Gateway] Failed to start bot for ${botId}:`, err);
     return { success: false };
   }
 }
@@ -452,6 +535,7 @@ async function stopTelegramBot(botId) {
     try {
       await bot.stopPolling();
       activeBots.delete(botId);
+      botUsernamesById.delete(botId);
       console.log(`[Telegram] Bot stopped for ${botId}`);
       return true;
     } catch (e) {
@@ -463,10 +547,12 @@ async function stopTelegramBot(botId) {
 
 module.exports = {
   startTelegramBot,
+  startTelegramGatewayBot,
   startTelegramRelayBot,
   sendTelegramPost,
   broadcastTelegramPost,
   getTelegramFileLink,
+  getTelegramBotStatus,
   listTelegramChats,
   stopTelegramBot,
 };

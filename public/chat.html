@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sharp AI Web Chat</title>
+    <meta
+      name="description"
+      content="Chat with a Sharp AI bot from a hosted web chat page."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+    <style>
+      :root {
+        --bg: #05060b;
+        --panel: rgba(13, 14, 24, 0.9);
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #fff;
+        --text-2: #a8afbf;
+        --grad: linear-gradient(135deg, #facc15, #f43f5e);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "DM Sans", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(
+            circle at top left,
+            rgba(250, 204, 21, 0.12),
+            transparent 26%
+          ),
+          radial-gradient(
+            circle at bottom right,
+            rgba(244, 63, 94, 0.12),
+            transparent 32%
+          ),
+          var(--bg);
+      }
+
+      .chat-shell {
+        width: min(960px, calc(100vw - 32px));
+        margin: 24px auto;
+        border-radius: 28px;
+        border: 1px solid var(--border);
+        overflow: hidden;
+        background: var(--panel);
+        box-shadow: 0 26px 80px rgba(0, 0, 0, 0.42);
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-height: calc(100vh - 48px);
+      }
+
+      .chat-header {
+        padding: 24px 28px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+      }
+
+      .chat-header h1 {
+        margin: 0;
+        font-family: "Space Grotesk", sans-serif;
+        font-size: clamp(24px, 4vw, 34px);
+      }
+
+      .chat-header p {
+        margin: 8px 0 0;
+        color: var(--text-2);
+      }
+
+      .badge {
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .chat-log {
+        padding: 24px;
+        overflow-y: auto;
+        display: grid;
+        gap: 14px;
+      }
+
+      .chat-msg {
+        max-width: min(78%, 720px);
+        padding: 14px 16px;
+        border-radius: 18px;
+        line-height: 1.7;
+        font-size: 15px;
+        white-space: pre-wrap;
+      }
+
+      .chat-msg.user {
+        margin-left: auto;
+        background: var(--grad);
+      }
+
+      .chat-msg.assistant {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .chat-input-row {
+        padding: 18px 24px 24px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        gap: 12px;
+      }
+
+      .chat-input-row textarea {
+        flex: 1;
+        min-height: 58px;
+        max-height: 160px;
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.22);
+        color: var(--text);
+        padding: 14px 16px;
+        font: inherit;
+        resize: vertical;
+      }
+
+      .chat-input-row button {
+        border: 0;
+        border-radius: 18px;
+        padding: 0 24px;
+        font: inherit;
+        font-weight: 800;
+        cursor: pointer;
+        background: var(--grad);
+        color: #fff;
+      }
+
+      @media (max-width: 720px) {
+        .chat-shell {
+          width: 100%;
+          min-height: 100vh;
+          margin: 0;
+          border-radius: 0;
+        }
+
+        .chat-input-row {
+          flex-direction: column;
+        }
+
+        .chat-input-row button {
+          height: 52px;
+        }
+
+        .chat-msg {
+          max-width: 92%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="chat-shell">
+      <header class="chat-header">
+        <div>
+          <h1 id="chatTitle">Assistant</h1>
+          <p id="chatSubtitle">Hosted by Sharp AI</p>
+        </div>
+        <div class="badge">Web Chat</div>
+      </header>
+      <section class="chat-log" id="chatLog"></section>
+      <form class="chat-input-row" id="chatForm">
+        <textarea
+          id="chatInput"
+          placeholder="Type your message..."
+          aria-label="Message"
+        ></textarea>
+        <button type="submit">Send</button>
+      </form>
+    </main>
+
+    <script type="module" src="chat.js"></script>
+  </body>
+</html>
