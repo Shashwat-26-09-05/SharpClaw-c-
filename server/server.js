@@ -215,10 +215,16 @@ const ADMIN_SESSION_TTL_MS =
 const DISABLE_FILE_PERSISTENCE = process.env.NODE_ENV === "test";
 const FIRESTORE_USAGE_COLLECTION =
   process.env.FIRESTORE_USAGE_COLLECTION || "usageUsers";
+const FIRESTORE_WEBCHAT_CONFIGS_COLLECTION =
+  process.env.FIRESTORE_WEBCHAT_CONFIGS_COLLECTION || "webchatConfigs";
 const ENABLE_USAGE_FIRESTORE =
   process.env.ENABLE_USAGE_FIRESTORE !== "false" &&
   (process.env.NODE_ENV !== "test" ||
     process.env.ENABLE_USAGE_FIRESTORE_IN_TEST === "true");
+const ENABLE_CHANNEL_FIRESTORE =
+  process.env.ENABLE_CHANNEL_FIRESTORE !== "false" &&
+  (process.env.NODE_ENV !== "test" ||
+    process.env.ENABLE_CHANNEL_FIRESTORE_IN_TEST === "true");
 
 let firestoreAdmin = null;
 let firestoreDb = null;
@@ -820,8 +826,59 @@ for (const cfg of Array.isArray(rawWebchatConfigs) ? rawWebchatConfigs : []) {
   webchatConfigs.set(id, cfg);
 }
 let webchatPersistTimer = null;
+let webchatFirestoreFlushTimer = null;
+const pendingWebchatFirestoreWrites = new Map();
+const pendingWebchatFirestoreDeletes = new Set();
+
+function useFirestoreForChannelData() {
+  return Boolean(firestoreDb && ENABLE_CHANNEL_FIRESTORE);
+}
 
 function scheduleWebchatPersist() {
+  if (useFirestoreForChannelData()) {
+    for (const [id, value] of webchatConfigs.entries()) {
+      pendingWebchatFirestoreWrites.set(id, JSON.parse(JSON.stringify(value)));
+      pendingWebchatFirestoreDeletes.delete(id);
+    }
+
+    if (webchatFirestoreFlushTimer) return;
+    webchatFirestoreFlushTimer = setTimeout(async () => {
+      const writes = [...pendingWebchatFirestoreWrites.entries()];
+      const deletes = [...pendingWebchatFirestoreDeletes.values()];
+      pendingWebchatFirestoreWrites.clear();
+      pendingWebchatFirestoreDeletes.clear();
+      webchatFirestoreFlushTimer = null;
+
+      const collection = firestoreDb.collection(
+        FIRESTORE_WEBCHAT_CONFIGS_COLLECTION,
+      );
+      for (const [id, value] of writes) {
+        try {
+          await collection.doc(id).set(value, { merge: true });
+        } catch (err) {
+          console.warn(
+            `[Webchat] Failed to persist config ${id} to Firestore:`,
+            err.message,
+          );
+        }
+      }
+      for (const id of deletes) {
+        try {
+          await collection.doc(id).delete();
+        } catch (err) {
+          console.warn(
+            `[Webchat] Failed to delete config ${id} from Firestore:`,
+            err.message,
+          );
+        }
+      }
+    }, 250);
+    if (typeof webchatFirestoreFlushTimer.unref === "function") {
+      webchatFirestoreFlushTimer.unref();
+    }
+    return;
+  }
+
   if (webchatPersistTimer) return;
   webchatPersistTimer = setTimeout(() => {
     webchatPersistTimer = null;
@@ -831,6 +888,39 @@ function scheduleWebchatPersist() {
     webchatPersistTimer.unref();
   }
 }
+
+const webchatPersistenceReady = (async () => {
+  if (!useFirestoreForChannelData()) return;
+  try {
+    const snapshot = await firestoreDb
+      .collection(FIRESTORE_WEBCHAT_CONFIGS_COLLECTION)
+      .get();
+    const nextConfigs = new Map();
+    let loadedCount = 0;
+
+    snapshot.forEach((doc) => {
+      const value = doc.data();
+      const id = String(value?.id || doc.id || "").trim();
+      if (!id || !value || typeof value !== "object") return;
+      nextConfigs.set(id, { ...value, id });
+      loadedCount += 1;
+    });
+
+    if (loadedCount > 0) {
+      webchatConfigs.clear();
+      for (const [id, value] of nextConfigs.entries()) {
+        webchatConfigs.set(id, value);
+      }
+    } else if (webchatConfigs.size) {
+      scheduleWebchatPersist();
+    }
+  } catch (err) {
+    console.warn(
+      "[Webchat] Failed to load configs from Firestore. Falling back to local cache:",
+      err.message,
+    );
+  }
+})();
 
 // ── In-Memory Session Store ───────────────────────────────────────────────────
 
@@ -2145,6 +2235,7 @@ function normalizeWhatsAppGroupIds(raw) {
 }
 
 channelService = createChannelConnectorService({
+  firestoreDb,
   getBotById,
   upsertBotForChannelConnect,
   persistBot(bot) {
@@ -2160,12 +2251,31 @@ channelService = createChannelConnectorService({
   normalizeUsageId,
 });
 
+const appPersistenceReady = Promise.all([
+  webchatPersistenceReady,
+  typeof channelService?.ready === "function"
+    ? channelService.ready()
+    : Promise.resolve(),
+]).then(() => {
+  hydrateWebchatConfigsIntoBotStore();
+});
+
 function getRequestContext(req) {
   return {
     protocol: req.protocol,
     host: req.get("host"),
   };
 }
+
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith("/api/")) return next();
+  try {
+    await appPersistenceReady;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 function inferImageMimeType(filePath = "") {
   const ext = path.extname(String(filePath || "").toLowerCase());
@@ -2765,8 +2875,6 @@ if (typeof cryptoReporterTickTimer.unref === "function") {
   cryptoReporterTickTimer.unref();
 }
 
-hydrateWebchatConfigsIntoBotStore();
-
 // GET /api/bots — list all bots
 app.get("/api/bots", (req, res) => {
   const bots = [...botsStore.values()].sort(
@@ -2886,6 +2994,10 @@ app.delete("/api/bots/:id", (req, res) => {
   stopCryptoBalanceReporter(req.params.id);
   botsStore.delete(req.params.id);
   if (webchatConfigs.delete(req.params.id)) {
+    if (useFirestoreForChannelData()) {
+      pendingWebchatFirestoreWrites.delete(req.params.id);
+      pendingWebchatFirestoreDeletes.add(req.params.id);
+    }
     scheduleWebchatPersist();
   }
   res.json({ deleted: true, id: req.params.id });

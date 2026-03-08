@@ -9,6 +9,13 @@ const {
   writeJsonFile,
 } = require("./channel-utils");
 
+const FIRESTORE_CHANNEL_CONNECTIONS_COLLECTION =
+  process.env.FIRESTORE_CHANNEL_CONNECTIONS_COLLECTION || "channelConnections";
+const ENABLE_CHANNEL_FIRESTORE =
+  process.env.ENABLE_CHANNEL_FIRESTORE !== "false" &&
+  (process.env.NODE_ENV !== "test" ||
+    process.env.ENABLE_CHANNEL_FIRESTORE_IN_TEST === "true");
+
 const CHANNEL_STATUS = Object.freeze({
   NOT_CONNECTED: "not_connected",
   CONNECTING: "connecting",
@@ -37,6 +44,10 @@ const SUPPORTED_CHANNELS = Object.freeze(["telegram", "whatsapp", "webchat"]);
 
 function connectionKey(botId, channel) {
   return `${safeText(botId)}::${safeText(channel)}`;
+}
+
+function connectionDocId(botId, channel) {
+  return `${safeText(botId)}__${safeText(channel)}`;
 }
 
 function cloneRecord(record) {
@@ -144,7 +155,17 @@ function sanitizeConnection(record) {
   return clone;
 }
 
-function createChannelConnectionStore() {
+function createChannelConnectionStore(options = {}) {
+  const firestoreDb = options.firestoreDb || null;
+  const firestoreCollection =
+    firestoreDb && ENABLE_CHANNEL_FIRESTORE
+      ? firestoreDb.collection(
+          safeText(
+            options.collectionName,
+            FIRESTORE_CHANNEL_CONNECTIONS_COLLECTION,
+          ),
+        )
+      : null;
   const seed = readJsonFile(CHANNEL_CONNECTIONS_FILE, []);
   const records = new Map();
 
@@ -157,8 +178,84 @@ function createChannelConnectionStore() {
     );
   }
 
-  function persist() {
+  let firestoreFlushTimer = null;
+  const pendingFirestoreWrites = new Map();
+  let readyPromise = Promise.resolve();
+
+  function persistLocal() {
+    if (firestoreCollection) return;
     writeJsonFile(CHANNEL_CONNECTIONS_FILE, [...records.values()]);
+  }
+
+  function scheduleFirestorePersist(record) {
+    if (!firestoreCollection || !record) return;
+    pendingFirestoreWrites.set(
+      connectionDocId(record.botId, record.channel),
+      cloneRecord(record),
+    );
+    if (firestoreFlushTimer) return;
+
+    firestoreFlushTimer = setTimeout(async () => {
+      const pending = [...pendingFirestoreWrites.entries()];
+      pendingFirestoreWrites.clear();
+      firestoreFlushTimer = null;
+
+      for (const [docId, value] of pending) {
+        try {
+          await firestoreCollection.doc(docId).set(value, { merge: true });
+        } catch (err) {
+          console.warn(
+            `[Channels] Failed to persist connection ${docId} to Firestore:`,
+            err.message,
+          );
+        }
+      }
+    }, 250);
+
+    if (typeof firestoreFlushTimer.unref === "function") {
+      firestoreFlushTimer.unref();
+    }
+  }
+
+  function scheduleFullFirestoreSync() {
+    if (!firestoreCollection) return;
+    for (const record of records.values()) {
+      scheduleFirestorePersist(record);
+    }
+  }
+
+  if (firestoreCollection) {
+    readyPromise = (async () => {
+      try {
+        const snapshot = await firestoreCollection.get();
+        const nextRecords = new Map();
+        let loadedCount = 0;
+
+        snapshot.forEach((doc) => {
+          const normalized = normalizeConnectionRecord(doc.data());
+          if (!normalized) return;
+          nextRecords.set(
+            connectionKey(normalized.botId, normalized.channel),
+            normalized,
+          );
+          loadedCount += 1;
+        });
+
+        if (loadedCount > 0) {
+          records.clear();
+          for (const [key, value] of nextRecords.entries()) {
+            records.set(key, value);
+          }
+        } else if (records.size) {
+          scheduleFullFirestoreSync();
+        }
+      } catch (err) {
+        console.warn(
+          "[Channels] Failed to load connection state from Firestore. Falling back to local cache:",
+          err.message,
+        );
+      }
+    })();
   }
 
   function list(botId = "") {
@@ -178,8 +275,10 @@ function createChannelConnectionStore() {
   function ensure(botId, channel, seedData = {}) {
     const key = connectionKey(botId, channel);
     if (!records.has(key)) {
-      records.set(key, createDefaultConnection(botId, channel, seedData));
-      persist();
+      const created = createDefaultConnection(botId, channel, seedData);
+      records.set(key, created);
+      persistLocal();
+      scheduleFirestorePersist(created);
     }
     return cloneRecord(records.get(key));
   }
@@ -191,7 +290,8 @@ function createChannelConnectionStore() {
       connectionKey(normalized.botId, normalized.channel),
       normalized,
     );
-    persist();
+    persistLocal();
+    scheduleFirestorePersist(normalized);
     return cloneRecord(normalized);
   }
 
@@ -281,6 +381,7 @@ function createChannelConnectionStore() {
     getSecret,
     list,
     patch,
+    ready: () => readyPromise,
     resolveNotifications,
     sanitizeConnection,
     save,

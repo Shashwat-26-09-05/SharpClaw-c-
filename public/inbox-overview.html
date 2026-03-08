@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Inbox Overview - Sharp AI</title>
+    <meta
+      name="description"
+      content="See recent conversations before opening the full Sharp AI inbox."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+    <link rel="stylesheet" href="platform.css" />
+    <script src="seo.js" defer></script>
+    <style>
+      .overview-page {
+        display: grid;
+        gap: 24px;
+      }
+
+      .overview-hero {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: flex-end;
+      }
+
+      .overview-hero h1 {
+        font-family: var(--font-title);
+        font-size: clamp(30px, 5vw, 44px);
+      }
+
+      .overview-hero p {
+        margin-top: 10px;
+        color: var(--text-2);
+        max-width: 680px;
+      }
+
+      .overview-actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .overview-actions .form-select {
+        min-width: 220px;
+      }
+
+      .overview-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.7fr);
+        gap: 22px;
+      }
+
+      .overview-panel {
+        border-radius: 24px;
+        background: rgba(1, 1, 3, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+
+      .panel-top {
+        padding: 20px 22px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .panel-top h2 {
+        font-family: var(--font-title);
+        font-size: 22px;
+      }
+
+      .panel-top p {
+        margin-top: 8px;
+        color: var(--text-2);
+        font-size: 13px;
+      }
+
+      .preview-list {
+        display: grid;
+        gap: 14px;
+        padding: 22px;
+      }
+
+      .preview-item {
+        display: block;
+        padding: 18px;
+        border-radius: 20px;
+        text-decoration: none;
+        color: inherit;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .preview-item:hover {
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .preview-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .preview-head strong {
+        font-size: 15px;
+      }
+
+      .channel-chip {
+        padding: 5px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-3);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .preview-time {
+        margin-left: auto;
+        color: var(--text-3);
+        font-size: 11px;
+      }
+
+      .preview-item p {
+        margin: 10px 0 0;
+        color: var(--text-2);
+        line-height: 1.7;
+      }
+
+      .empty-card {
+        margin: 22px;
+        padding: 34px 24px;
+        border-radius: 22px;
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        text-align: center;
+        color: var(--text-2);
+      }
+
+      .summary-list {
+        display: grid;
+        gap: 12px;
+        padding: 22px;
+      }
+
+      .summary-item {
+        padding: 16px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
+      .summary-item strong {
+        display: block;
+        font-size: 14px;
+      }
+
+      .summary-item span {
+        display: block;
+        margin-top: 6px;
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      @media (max-width: 980px) {
+        .overview-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .overview-hero {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .overview-actions {
+          width: 100%;
+        }
+
+        .overview-actions > * {
+          width: 100%;
+        }
+
+        .overview-actions .form-select {
+          min-width: 0;
+        }
+
+        .preview-list,
+        .summary-list {
+          padding: 18px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <canvas id="space-canvas"></canvas>
+    <div id="platformNav"></div>
+
+    <main class="channels-wrap overview-page">
+      <section class="overview-hero">
+        <div>
+          <div class="section-kicker">Inbox Overview</div>
+          <h1>Recent conversations, separate from channel setup.</h1>
+          <p id="overviewSubtitle">
+            Review the latest messages here, then jump into the full inbox when
+            you want to read or reply.
+          </p>
+        </div>
+        <div class="overview-actions">
+          <select id="botFilter" class="form-select"></select>
+          <a id="openFullInboxBtn" href="inbox.html" class="cta-btn cta-primary"
+            >Open Full Inbox</a
+          >
+        </div>
+      </section>
+
+      <section class="overview-layout">
+        <div class="overview-panel">
+          <div class="panel-top">
+            <h2>Universal inbox preview</h2>
+            <p>Recent conversations across Telegram, WhatsApp, and Web chat.</p>
+          </div>
+          <div id="previewList" class="preview-list"></div>
+        </div>
+
+        <aside class="overview-panel">
+          <div class="panel-top">
+            <h2>What this page is for</h2>
+            <p>
+              This page keeps inbox activity separate from the channel wizard.
+            </p>
+          </div>
+          <div class="summary-list">
+            <div class="summary-item">
+              <strong>Quick scan</strong>
+              <span
+                >See the latest conversations without opening the full thread
+                view.</span
+              >
+            </div>
+            <div class="summary-item">
+              <strong>One inbox</strong>
+              <span
+                >Messages from all connected channels are grouped into one
+                place.</span
+              >
+            </div>
+            <div class="summary-item">
+              <strong>Open full inbox</strong>
+              <span
+                >Use the button above when you want to read history or send
+                replies.</span
+              >
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <div id="toastContainer" class="toast-container"></div>
+    <script type="module" src="platform.js?v=20260308b"></script>
+    <script type="module" src="inbox-overview.js"></script>
+    <script src="animation.js" defer></script>
+  </body>
+</html>

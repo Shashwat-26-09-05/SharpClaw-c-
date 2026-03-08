@@ -78,8 +78,12 @@ function buildTelegramGatewayPrompt(bot = {}, meta = {}, isFirstTurn = false) {
 }
 
 function createChannelConnectorService(dependencies = {}) {
-  const connectionStore = createChannelConnectionStore();
-  const inboxStore = createChannelInboxStore();
+  const connectionStore = createChannelConnectionStore({
+    firestoreDb: dependencies.firestoreDb,
+  });
+  const inboxStore = createChannelInboxStore({
+    firestoreDb: dependencies.firestoreDb,
+  });
 
   const getBotById = dependencies.getBotById || (() => null);
   const upsertBotForChannelConnect =
@@ -96,6 +100,17 @@ function createChannelConnectorService(dependencies = {}) {
   const normalizeUsageId =
     dependencies.normalizeUsageId ||
     ((value, fallback = "session") => safeText(value, fallback));
+
+  async function ready() {
+    await Promise.all([
+      typeof connectionStore.ready === "function"
+        ? connectionStore.ready()
+        : Promise.resolve(),
+      typeof inboxStore.ready === "function"
+        ? inboxStore.ready()
+        : Promise.resolve(),
+    ]);
+  }
 
   function getPublicBaseUrl(requestContext = {}) {
     const explicit = safeText(requestContext.publicBaseUrl);
@@ -321,6 +336,7 @@ function createChannelConnectorService(dependencies = {}) {
   const runtime = {
     CHANNEL_STATUS,
     addConnectionNotification,
+    ensureReady: ready,
     getBotById,
     getConnection,
     getConnectionSecret: (botId, channel, name) =>
@@ -353,6 +369,7 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   async function refreshConnection(botId, channel, requestContext = {}) {
+    await ready();
     const safeChannel = ensureSupportedChannel(channel);
     const connector = connectors[safeChannel];
     const bot = getBotById(botId) || hydrateBotFromConnection(botId);
@@ -390,6 +407,7 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   async function connect(botId, channel, payload = {}, requestContext = {}) {
+    await ready();
     const safeChannel = ensureSupportedChannel(channel);
     const connector = connectors[safeChannel];
     const bot = ensureBot(botId, payload);
@@ -433,6 +451,7 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   async function disconnect(botId, channel, payload = {}, requestContext = {}) {
+    await ready();
     const safeChannel = ensureSupportedChannel(channel);
     const connector = connectors[safeChannel];
     const bot = getBotById(botId) || hydrateBotFromConnection(botId);
@@ -459,11 +478,13 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   async function getConnectionStatus(botId, channel, requestContext = {}) {
+    await ready();
     const next = await refreshConnection(botId, channel, requestContext);
     return connectionStore.sanitizeConnection(next);
   }
 
   async function listChannelStatuses(botId, requestContext = {}) {
+    await ready();
     const statuses = [];
     for (const channel of SUPPORTED_CHANNELS) {
       try {
@@ -490,6 +511,7 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   function listInbox(botId = "") {
+    // Route handlers should await ready() before calling into this sync view.
     return inboxStore.list(botId).map((item) => ({
       id: item.id,
       botId: item.botId,
@@ -507,14 +529,17 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   function getConversation(conversationId) {
+    // Route handlers should await ready() before calling into this sync view.
     return inboxStore.getById(conversationId);
   }
 
   function markConversationRead(conversationId) {
+    // Route handlers should await ready() before calling into this sync view.
     return inboxStore.markRead(conversationId);
   }
 
   async function sendInboxReply(conversationId, text) {
+    await ready();
     const conversation = inboxStore.getById(conversationId);
     if (!conversation) {
       throw new Error("Conversation not found");
@@ -579,6 +604,7 @@ function createChannelConnectorService(dependencies = {}) {
     payload = {},
     requestContext = {},
   ) {
+    await ready();
     const bot = ensureBot(botId, payload);
     const existing = connectionStore.ensure(bot.id, "webchat", {
       botSnapshot: buildBotSnapshot(bot),
@@ -603,6 +629,7 @@ function createChannelConnectorService(dependencies = {}) {
     payload = {},
     requestContext = {},
   ) {
+    await ready();
     const safeChannel = ensureSupportedChannel(channel);
     const bot = getBotById(botId) || hydrateBotFromConnection(botId);
     const connection = connectionStore.ensure(botId, safeChannel, {
@@ -617,6 +644,7 @@ function createChannelConnectorService(dependencies = {}) {
   }
 
   async function runHealthCheckCycle() {
+    await ready();
     const records = connectionStore.list();
     for (const record of records) {
       if (
@@ -745,6 +773,7 @@ function createChannelConnectorService(dependencies = {}) {
     listChannelStatuses,
     listInbox,
     markConversationRead,
+    ready,
     receiveWebhook,
     refreshConnection,
     runHealthCheckCycle,

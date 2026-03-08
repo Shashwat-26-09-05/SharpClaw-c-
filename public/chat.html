@@ -80,6 +80,7 @@
         justify-content: space-between;
         gap: 16px;
         align-items: center;
+        flex-wrap: wrap;
       }
 
       .chat-header h1 {
@@ -159,12 +160,35 @@
         color: #fff;
       }
 
+      @media (max-width: 900px) {
+        .chat-shell {
+          width: min(100%, calc(100vw - 20px));
+          margin: 10px auto;
+          min-height: calc(100vh - 20px);
+        }
+      }
+
       @media (max-width: 720px) {
         .chat-shell {
           width: 100%;
           min-height: 100vh;
           margin: 0;
           border-radius: 0;
+        }
+
+        .chat-header,
+        .chat-log,
+        .chat-input-row {
+          padding-left: 18px;
+          padding-right: 18px;
+        }
+
+        .chat-header {
+          align-items: flex-start;
+        }
+
+        .badge {
+          align-self: flex-start;
         }
 
         .chat-input-row {

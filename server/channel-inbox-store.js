@@ -9,6 +9,13 @@ const {
   writeJsonFile,
 } = require("./channel-utils");
 
+const FIRESTORE_CHANNEL_INBOX_COLLECTION =
+  process.env.FIRESTORE_CHANNEL_INBOX_COLLECTION || "channelInbox";
+const ENABLE_CHANNEL_FIRESTORE =
+  process.env.ENABLE_CHANNEL_FIRESTORE !== "false" &&
+  (process.env.NODE_ENV !== "test" ||
+    process.env.ENABLE_CHANNEL_FIRESTORE_IN_TEST === "true");
+
 function normalizeMessage(raw) {
   const item = raw && typeof raw === "object" ? raw : {};
   return {
@@ -59,7 +66,14 @@ function normalizeConversation(raw) {
   };
 }
 
-function createChannelInboxStore() {
+function createChannelInboxStore(options = {}) {
+  const firestoreDb = options.firestoreDb || null;
+  const firestoreCollection =
+    firestoreDb && ENABLE_CHANNEL_FIRESTORE
+      ? firestoreDb.collection(
+          safeText(options.collectionName, FIRESTORE_CHANNEL_INBOX_COLLECTION),
+        )
+      : null;
   const seed = readJsonFile(CHANNEL_INBOX_FILE, []);
   const byId = new Map();
   const byLookupKey = new Map();
@@ -71,8 +85,87 @@ function createChannelInboxStore() {
     byLookupKey.set(normalized.lookupKey, normalized.id);
   }
 
-  function persist() {
+  let firestoreFlushTimer = null;
+  const pendingFirestoreWrites = new Map();
+  let readyPromise = Promise.resolve();
+
+  function persistLocal() {
+    if (firestoreCollection) return;
     writeJsonFile(CHANNEL_INBOX_FILE, [...byId.values()]);
+  }
+
+  function scheduleFirestorePersist(conversation) {
+    if (!firestoreCollection || !conversation?.id) return;
+    pendingFirestoreWrites.set(
+      conversation.id,
+      JSON.parse(JSON.stringify(conversation)),
+    );
+    if (firestoreFlushTimer) return;
+
+    firestoreFlushTimer = setTimeout(async () => {
+      const pending = [...pendingFirestoreWrites.entries()];
+      pendingFirestoreWrites.clear();
+      firestoreFlushTimer = null;
+
+      for (const [id, value] of pending) {
+        try {
+          await firestoreCollection.doc(id).set(value, { merge: true });
+        } catch (err) {
+          console.warn(
+            `[Channels] Failed to persist inbox conversation ${id} to Firestore:`,
+            err.message,
+          );
+        }
+      }
+    }, 250);
+
+    if (typeof firestoreFlushTimer.unref === "function") {
+      firestoreFlushTimer.unref();
+    }
+  }
+
+  function scheduleFullFirestoreSync() {
+    if (!firestoreCollection) return;
+    for (const conversation of byId.values()) {
+      scheduleFirestorePersist(conversation);
+    }
+  }
+
+  if (firestoreCollection) {
+    readyPromise = (async () => {
+      try {
+        const snapshot = await firestoreCollection.get();
+        const nextById = new Map();
+        const nextByLookupKey = new Map();
+        let loadedCount = 0;
+
+        snapshot.forEach((doc) => {
+          const normalized = normalizeConversation(doc.data());
+          if (!normalized) return;
+          nextById.set(normalized.id, normalized);
+          nextByLookupKey.set(normalized.lookupKey, normalized.id);
+          loadedCount += 1;
+        });
+
+        if (loadedCount > 0) {
+          byId.clear();
+          byLookupKey.clear();
+          for (const [id, value] of nextById.entries()) {
+            byId.set(id, value);
+          }
+          for (const [lookupKey, id] of nextByLookupKey.entries()) {
+            byLookupKey.set(lookupKey, id);
+          }
+        } else if (byId.size) {
+          scheduleFullFirestoreSync();
+        }
+      } catch (err) {
+        console.warn(
+          "[Channels] Failed to load inbox state from Firestore. Falling back to local cache:",
+          err.message,
+        );
+      }
+    })();
   }
 
   function list(botId = "") {
@@ -117,7 +210,8 @@ function createChannelInboxStore() {
             : current.canReply,
       });
       byId.set(next.id, next);
-      persist();
+      persistLocal();
+      scheduleFirestorePersist(next);
       return JSON.parse(JSON.stringify(next));
     }
 
@@ -141,7 +235,8 @@ function createChannelInboxStore() {
     });
     byId.set(created.id, created);
     byLookupKey.set(created.lookupKey, created.id);
-    persist();
+    persistLocal();
+    scheduleFirestorePersist(created);
     return JSON.parse(JSON.stringify(created));
   }
 
@@ -163,7 +258,8 @@ function createChannelInboxStore() {
     });
     byId.set(next.id, next);
     byLookupKey.set(next.lookupKey, next.id);
-    persist();
+    persistLocal();
+    scheduleFirestorePersist(next);
     return JSON.parse(JSON.stringify(next));
   }
 
@@ -172,7 +268,8 @@ function createChannelInboxStore() {
     if (!normalized) return null;
     byId.set(normalized.id, normalized);
     byLookupKey.set(normalized.lookupKey, normalized.id);
-    persist();
+    persistLocal();
+    scheduleFirestorePersist(normalized);
     return JSON.parse(JSON.stringify(normalized));
   }
 
@@ -192,6 +289,7 @@ function createChannelInboxStore() {
     getById,
     list,
     markRead,
+    ready: () => readyPromise,
     replaceConversation,
   };
 }

@@ -25,6 +25,24 @@ function createTelegramConnector(runtime) {
     }
   }
 
+  async function syncAssignmentsFromStore() {
+    if (typeof runtime.ensureReady === "function") {
+      await runtime.ensureReady();
+    }
+
+    chatAssignments.clear();
+    for (const connection of runtime.listConnections("telegram")) {
+      const chatIds = Array.isArray(connection.metadata?.linkedChatIds)
+        ? connection.metadata.linkedChatIds
+        : [];
+      for (const chatId of chatIds) {
+        if (safeText(chatId)) {
+          chatAssignments.set(String(chatId), connection.botId);
+        }
+      }
+    }
+  }
+
   function buildDeepLink(botId, username = gatewayUsername) {
     const safeBotId = safeText(botId);
     const safeUsername = safeText(username);
@@ -105,6 +123,7 @@ function createTelegramConnector(runtime) {
   }
 
   async function handleGatewayEvent(event = {}) {
+    await syncAssignmentsFromStore();
     const chatId = safeText(event.chatId);
     const text = safeText(event.text);
     const startPayload = safeText(event.startPayload);
@@ -250,6 +269,7 @@ function createTelegramConnector(runtime) {
     id: "telegram",
 
     async connect({ bot, connection }) {
+      await syncAssignmentsFromStore();
       const gateway = await ensureGateway();
       if (!gateway.ok) {
         runtime.addConnectionNotification(
@@ -297,6 +317,7 @@ function createTelegramConnector(runtime) {
     },
 
     async disconnect({ bot, connection }) {
+      await syncAssignmentsFromStore();
       const linkedChatIds = Array.isArray(connection.metadata?.linkedChatIds)
         ? connection.metadata.linkedChatIds
         : [];
@@ -336,6 +357,7 @@ function createTelegramConnector(runtime) {
     },
 
     async healthCheck({ bot, connection }) {
+      await syncAssignmentsFromStore();
       const gateway = await ensureGateway();
       if (!gateway.ok) {
         return {

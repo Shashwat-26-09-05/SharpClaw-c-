@@ -112,6 +112,7 @@
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
       }
 
       .conversation-head strong {
@@ -163,6 +164,7 @@
         justify-content: space-between;
         gap: 16px;
         align-items: center;
+        flex-wrap: wrap;
       }
 
       .thread-header h2 {
@@ -248,15 +250,42 @@
         .inbox-panel {
           min-height: 420px;
         }
+
+        .thread-shell {
+          min-height: 560px;
+        }
       }
 
       @media (max-width: 680px) {
+        .inbox-toolbar {
+          width: 100%;
+        }
+
+        .inbox-toolbar > * {
+          width: 100%;
+        }
+
+        .inbox-toolbar .form-select {
+          min-width: 0;
+        }
+
+        .panel-top,
+        .thread-messages,
+        .thread-reply {
+          padding-left: 18px;
+          padding-right: 18px;
+        }
+
         .thread-message {
           max-width: 92%;
         }
 
         .thread-reply {
           flex-direction: column;
+        }
+
+        .thread-reply .cta-btn {
+          width: 100%;
         }
 
         .inbox-hero {
@@ -308,7 +337,7 @@
     </main>
 
     <div id="toastContainer" class="toast-container"></div>
-    <script type="module" src="platform.js"></script>
+    <script type="module" src="platform.js?v=20260308b"></script>
     <script type="module" src="inbox.js"></script>
     <script src="animation.js" defer></script>
   </body>

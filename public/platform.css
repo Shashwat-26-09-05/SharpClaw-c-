@@ -2307,6 +2307,15 @@ main,
 
 /* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 768px) {
+  .dashboard-wrap,
+  .channels-wrap,
+  .marketplace-wrap,
+  .pricing-wrap,
+  .builder-wrap {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
   .platform-nav {
     padding: 0 20px;
   }
@@ -2365,9 +2374,23 @@ main,
   .channels-grid {
     grid-template-columns: 1fr;
   }
+
+  .modal-box {
+    max-width: min(100%, calc(100vw - 24px));
+    padding: 24px;
+  }
 }
 
 @media (max-width: 500px) {
+  .dashboard-wrap,
+  .channels-wrap,
+  .marketplace-wrap,
+  .pricing-wrap,
+  .builder-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .features-grid {
     grid-template-columns: 1fr;
   }

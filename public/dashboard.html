@@ -377,6 +377,22 @@
         color: var(--text);
       }
 
+      .bot-toolbar {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 24px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .bot-toolbar .form-input {
+        max-width: 280px;
+      }
+
+      .bot-toolbar .form-select {
+        max-width: 180px;
+      }
+
       .mini-action {
         width: 32px;
         height: 32px;
@@ -439,6 +455,73 @@
         display: grid;
         grid-template-columns: 1fr 280px;
         gap: 24px;
+      }
+
+      .detail-modal-box {
+        max-width: 850px;
+        padding: 0;
+        overflow: hidden;
+        max-height: calc(100dvh - 32px);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .detail-modal-content {
+        padding: 0 40px 40px;
+        margin-top: -40px;
+        position: relative;
+        overflow-y: auto;
+      }
+
+      .detail-hero {
+        display: flex;
+        align-items: flex-end;
+        gap: 24px;
+        margin-bottom: 32px;
+      }
+
+      .detail-meta {
+        padding-bottom: 10px;
+        min-width: 0;
+      }
+
+      .detail-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .detail-actions {
+        margin-left: auto;
+        display: flex;
+        gap: 12px;
+        padding-bottom: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .profile-wallet-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .detail-delete-btn {
+        width: 100%;
+        margin-top: 24px;
+        background: none;
+        border: none;
+        color: var(--red);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        opacity: 0.6;
+        transition: 0.2s;
+      }
+
+      .detail-delete-btn:hover {
+        opacity: 1;
       }
 
       .detail-main {
@@ -656,6 +739,76 @@
           transform: scale(1.2);
         }
       }
+
+      @media (max-width: 980px) {
+        .dash-header-right {
+          width: 100%;
+          justify-content: flex-start;
+        }
+
+        .stats-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .detail-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .bot-toolbar {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .bot-toolbar .form-input,
+        .bot-toolbar .form-select {
+          max-width: none;
+          width: 100%;
+        }
+
+        .dash-header-right,
+        .detail-actions,
+        .profile-wallet-row {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .dash-header-right > *,
+        .detail-actions > *,
+        .profile-wallet-row > * {
+          width: 100%;
+        }
+
+        .stats-strip,
+        .detail-stat-row {
+          grid-template-columns: 1fr;
+        }
+
+        .bots-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .detail-modal-content {
+          padding: 0 20px 24px;
+        }
+
+        .detail-hero {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 18px;
+        }
+
+        #detailEmoji {
+          width: 84px !important;
+          height: 84px !important;
+          font-size: 42px !important;
+        }
+
+        #detailName {
+          font-size: 28px !important;
+        }
+      }
     </style>
     <script src="seo.js" defer></script>
   </head>
@@ -685,7 +838,7 @@
             style="padding: 10px 20px; font-size: 14px"
             >+ Create New Bot</a
           >
-          <a href="inbox.html" class="account-settings-btn">
+          <a href="inbox-overview.html" class="account-settings-btn">
             <span class="settings-icon">💬</span> Universal Inbox
           </a>
           <button
@@ -730,28 +883,15 @@
       <!-- Bots Section -->
       <div id="sectionBots" class="dash-section active">
         <!-- Filter/search bar -->
-        <div
-          style="
-            display: flex;
-            gap: 12px;
-            margin-bottom: 24px;
-            align-items: center;
-          "
-        >
+        <div class="bot-toolbar">
           <input
             type="text"
             class="form-input"
             id="botSearch"
             placeholder="🔍 Search bots…"
             oninput="renderBots()"
-            style="max-width: 280px"
           />
-          <select
-            class="form-select"
-            id="botFilter"
-            onchange="renderBots()"
-            style="max-width: 180px"
-          >
+          <select class="form-select" id="botFilter" onchange="renderBots()">
             <option value="all">All bots</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -807,7 +947,7 @@
             </div>
             <div class="profile-field">
               <label class="profile-label">Blockchain Address (Polygon)</label>
-              <div style="display: flex; gap: 8px; align-items: center">
+              <div class="profile-wallet-row">
                 <input
                   type="text"
                   id="profWalletAddr"
@@ -884,10 +1024,7 @@
       id="detailModal"
       onclick="if (event.target === this) closeDetail();"
     >
-      <div
-        class="modal-box"
-        style="max-width: 850px; padding: 0; overflow: hidden"
-      >
+      <div class="modal-box detail-modal-box">
         <div
           id="detailGradient"
           style="height: 120px; background: var(--grad); position: relative"
@@ -901,17 +1038,8 @@
           </button>
         </div>
 
-        <div
-          style="padding: 0 40px 40px; margin-top: -40px; position: relative"
-        >
-          <div
-            style="
-              display: flex;
-              align-items: flex-end;
-              gap: 24px;
-              margin-bottom: 32px;
-            "
-          >
+        <div class="detail-modal-content">
+          <div class="detail-hero">
             <div
               id="detailEmoji"
               style="
@@ -929,7 +1057,7 @@
             >
               🤖
             </div>
-            <div style="padding-bottom: 10px">
+            <div class="detail-meta">
               <h2
                 id="detailName"
                 style="
@@ -942,7 +1070,7 @@
               >
                 Bot Name
               </h2>
-              <div style="display: flex; align-items: center; gap: 12px">
+              <div class="detail-meta-row">
                 <span id="detailStatus" class="status-pill active">Active</span>
                 <span
                   id="detailModel"
@@ -955,14 +1083,7 @@
                 >
               </div>
             </div>
-            <div
-              style="
-                margin-left: auto;
-                display: flex;
-                gap: 12px;
-                padding-bottom: 10px;
-              "
-            >
+            <div class="detail-actions">
               <a id="detailEditBtn" href="#" class="cta-btn cta-primary"
                 >✏️ Edit Bot</a
               >
@@ -1037,18 +1158,7 @@
 
               <button
                 onclick="openDeleteFromDetail()"
-                style="
-                  width: 100%;
-                  margin-top: 24px;
-                  background: none;
-                  border: none;
-                  color: var(--red);
-                  font-size: 13px;
-                  font-weight: 700;
-                  cursor: pointer;
-                  opacity: 0.6;
-                  transition: 0.2s;
-                "
+                class="detail-delete-btn"
               >
                 🗑 Delete Permanentely
               </button>
@@ -1107,7 +1217,7 @@
 
     <div id="toastContainer" class="toast-container"></div>
 
-    <script type="module" src="platform.js"></script>
+    <script type="module" src="platform.js?v=20260308b"></script>
     <script src="animation.js" defer></script>
     <script type="module">
       import { auth, db } from "./firebase.js";

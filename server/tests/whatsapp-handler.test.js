@@ -121,6 +121,61 @@ describe("whatsapp-handler unit tests", () => {
     expect(whatsappHandler.getWAStatus().pairingCode).toBe("112233");
   });
 
+  test("requestPairingCode uses the page-level pairing flow when Puppeteer page is available", async () => {
+    await whatsappHandler.initWhatsApp(jest.fn());
+    const client = clientInstances[0];
+    client.pupPage = {
+      evaluate: jest
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          ready: true,
+          state: "UNPAIRED",
+          hasAuthStore: true,
+          hasPairingUtils: true,
+        })
+        .mockResolvedValueOnce("778899"),
+    };
+
+    const result =
+      await whatsappHandler.requestPairingCode("+1 (555) 123-4567");
+
+    expect(result).toEqual({ code: "778899" });
+    expect(client.requestPairingCode).not.toHaveBeenCalled();
+    expect(whatsappHandler.getWAStatus().pairingCode).toBe("778899");
+  });
+
+  test("requestPairingCode normalizes object failures from the page pairing flow", async () => {
+    await whatsappHandler.initWhatsApp(jest.fn());
+    const client = clientInstances[0];
+    client.pupPage = {
+      evaluate: jest
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          ready: true,
+          state: "UNPAIRED",
+          hasAuthStore: true,
+          hasPairingUtils: true,
+        })
+        .mockRejectedValueOnce(new Error('pairing_flow_failed:{"status":409}'))
+        .mockResolvedValueOnce({
+          ready: true,
+          state: "UNPAIRED",
+          hasAuthStore: true,
+          hasPairingUtils: true,
+        }),
+    };
+
+    const result =
+      await whatsappHandler.requestPairingCode("+1 (555) 123-4567");
+
+    expect(result).toEqual({
+      error:
+        "WhatsApp could not generate a phone-number pairing code right now. Wait for the login screen to stabilize, then try again, or use the QR option.",
+    });
+  });
+
   test("message_create event invokes AI callback and replies for direct chats", async () => {
     const aiCallback = jest.fn().mockResolvedValue("AI response");
     await whatsappHandler.initWhatsApp(aiCallback);

@@ -307,7 +307,6 @@ function renderNav() {
   const links = [
     { href: "index.html", label: "Home" },
     { href: "dashboard.html", label: "Dashboard" },
-    { href: "inbox.html", label: "Inbox" },
     { href: "pricing.html", label: "Pricing" },
     { href: "marketplace.html", label: "Marketplace" },
     { href: "sharp-token.html", label: "$Sharp", isPill: true },
@@ -324,8 +323,7 @@ function renderNav() {
           (active === "" ||
             active === "platform.html" ||
             active === "builder.html" ||
-            active === "channels.html")) ||
-        (l.href === "inbox.html" && active === "inbox.html");
+            active === "channels.html"));
       if (l.isPill) {
         return `<a href="${l.href}" class="nav-pill${isActive ? " active" : ""}"><span class="nav-dot"></span>${l.label}</a>`;
       }
@@ -363,6 +361,10 @@ function renderNav() {
                         <a href="dashboard.html?tab=profile" class="dropdown-item">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                             Profile Settings
+                        </a>
+                        <a href="inbox-overview.html" class="dropdown-item">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 6h16v12H4z"/><path d="M4 10h16"/><path d="M9 14h6"/></svg>
+                            Inbox
                         </a>
                         <a href="dashboard.html" class="dropdown-item">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>

@@ -49,6 +49,9 @@ let connections = [];
 let inboxPreview = [];
 let wizardChannelId = "";
 let wizardPollTimer = null;
+let wizardAutoCloseTimer = null;
+let wizardConnection = null;
+let wizardWhatsAppMode = "qr";
 
 const el = {
   title: document.getElementById("pageTitle"),
@@ -56,10 +59,8 @@ const el = {
   heroBotName: document.getElementById("heroBotName"),
   heroBotMeta: document.getElementById("heroBotMeta"),
   onboardingStrip: document.getElementById("onboardingStrip"),
-  openInboxLink: document.getElementById("openInboxLink"),
   editBotLink: document.getElementById("editBotLink"),
   channelCards: document.getElementById("channelCards"),
-  inboxPreview: document.getElementById("inboxPreview"),
   modal: document.getElementById("wizardModal"),
   wizardKicker: document.getElementById("wizardKicker"),
   wizardTitle: document.getElementById("wizardTitle"),
@@ -115,6 +116,23 @@ function escapeHtml(value) {
 
 function formatMultilineHtml(value) {
   return escapeHtml(value).replace(/\n/g, "<br />");
+}
+
+function renderWizardSteps(items = []) {
+  return `
+    <div class="wizard-step-list">
+      ${items
+        .map(
+          (item, index) => `
+            <div class="wizard-step-item">
+              <span>${index + 1}</span>
+              <div>${escapeHtml(item)}</div>
+            </div>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
 }
 
 function getBotDisplayName() {
@@ -176,8 +194,9 @@ function renderBotSummary() {
   el.title.textContent = `Connect ${bot.name} everywhere.`;
   el.heroBotName.textContent = `${bot.emoji || "🤖"} ${bot.name}`;
   el.heroBotMeta.textContent = `${bot.model || "Llama 3"} · ${bot.cat || "support"} assistant`;
-  el.openInboxLink.href = `inbox.html?botId=${encodeURIComponent(bot.id)}`;
-  el.editBotLink.href = `builder.html?id=${encodeURIComponent(bot.id)}`;
+  if (el.editBotLink) {
+    el.editBotLink.href = `builder.html?id=${encodeURIComponent(bot.id)}`;
+  }
 }
 
 async function syncBotChannels() {
@@ -247,6 +266,50 @@ function renderOnboarding() {
     .join("");
 }
 
+function renderLoadingChannels() {
+  el.channelCards.innerHTML = `
+    <div class="channel-loading-state">
+      <div class="loading-progress-card">
+        <strong>Preparing your channel wizard</strong>
+        <p>
+          We are loading this bot, checking connected channels, and getting the
+          latest status from Telegram, WhatsApp, and Web chat.
+        </p>
+        <div class="loading-progress-bar" aria-hidden="true"></div>
+      </div>
+
+      <div class="loading-card-grid" aria-hidden="true">
+        ${Array.from({ length: 3 })
+          .map(
+            () => `
+              <div class="loading-channel-card">
+                <div class="loading-channel-head">
+                  <div class="loading-channel-icon"></div>
+                  <div class="loading-copy">
+                    <div class="loading-line title"></div>
+                    <div class="loading-line"></div>
+                    <div class="loading-line short"></div>
+                  </div>
+                  <div class="loading-pill"></div>
+                </div>
+                <div class="loading-meta-grid">
+                  <div class="loading-meta-box"></div>
+                  <div class="loading-meta-box"></div>
+                  <div class="loading-meta-box"></div>
+                </div>
+                <div class="loading-button-row">
+                  <div class="loading-button"></div>
+                  <div class="loading-button"></div>
+                </div>
+              </div>
+            `,
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
 function renderChannels() {
   const byConnection = connectionMap();
   el.channelCards.innerHTML = CHANNELS.map((channel) => {
@@ -260,12 +323,14 @@ function renderChannels() {
     };
 
     const metadata = connection.metadata || {};
-    const primaryLabel =
-      connection.connected || connection.status === "connecting"
-        ? "Manage"
-        : connection.status === "needs_attention"
-          ? "Reconnect"
-          : "Connect";
+    const isManageState =
+      connection.connected || connection.status === "connecting";
+    const primaryLabel = isManageState
+      ? "Manage"
+      : connection.status === "needs_attention"
+        ? "Reconnect"
+        : "Connect";
+    const primaryTriggersConnect = !isManageState;
 
     const secondaryButton =
       connection.connected || connection.status === "connecting"
@@ -316,7 +381,7 @@ function renderChannels() {
         </div>
 
         <div class="channel-actions">
-          <button class="cta-btn cta-primary" onclick="window.openChannelWizard('${channel.id}', true)">
+          <button class="cta-btn cta-primary" onclick="window.openChannelWizard('${channel.id}', ${primaryTriggersConnect ? "true" : "false"})">
             ${escapeHtml(primaryLabel)}
           </button>
           <button class="cta-btn cta-ghost" onclick="window.openChannelWizard('${channel.id}', false)">
@@ -332,8 +397,10 @@ function renderChannels() {
 }
 
 function renderInboxPreview() {
+  const inboxPreviewEl = document.getElementById("inboxPreview");
+  if (!inboxPreviewEl) return;
   if (!inboxPreview.length) {
-    el.inboxPreview.innerHTML = `
+    inboxPreviewEl.innerHTML = `
       <div class="empty-card">
         Connect a channel and receive your first message to see conversations here.
       </div>
@@ -341,7 +408,7 @@ function renderInboxPreview() {
     return;
   }
 
-  el.inboxPreview.innerHTML = inboxPreview
+  inboxPreviewEl.innerHTML = inboxPreview
     .slice(0, 5)
     .map(
       (conversation) => `
@@ -390,6 +457,25 @@ function clearWizardPolling() {
   }
 }
 
+function clearWizardAutoClose() {
+  if (wizardAutoCloseTimer) {
+    clearTimeout(wizardAutoCloseTimer);
+    wizardAutoCloseTimer = null;
+  }
+}
+
+function handleConnectedWizardState(channel, connection) {
+  if (!channel || !connection?.connected) return false;
+  clearWizardPolling();
+  clearWizardAutoClose();
+  window.showToast?.(`${channel.name} connected`, "success", "✅");
+  wizardAutoCloseTimer = setTimeout(() => {
+    closeChannelWizard();
+    wizardAutoCloseTimer = null;
+  }, 600);
+  return true;
+}
+
 function updatePairCode(code = "") {
   const chars = String(code || "")
     .padEnd(8, "-")
@@ -402,6 +488,12 @@ function updatePairCode(code = "") {
 }
 
 async function loadWizardQr(channelId) {
+  if (channelId === "whatsapp" && wizardWhatsAppMode === "code") {
+    el.wizardQrPanel.style.display = "none";
+    el.wizardQrWrap.innerHTML = "";
+    return;
+  }
+
   try {
     const data = await fetchJson(
       `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(channelId)}/qr`,
@@ -454,6 +546,96 @@ function renderWizardAction(channel, connection) {
     STATUS_COPY[connection.status] ||
     "We are preparing this connection.";
   el.wizardStatusText.textContent = `${connection.statusLabel}: ${message}`;
+  wizardConnection = connection;
+
+  if (channel.id === "telegram") {
+    const details = getTelegramBrandDetails(connection);
+    el.wizardActionBody.innerHTML = `
+      <p>
+        ${connection.connected ? `<strong>${escapeHtml(details.brandName)}</strong> is already live in Telegram.` : `Open <strong>${escapeHtml(details.gatewayLabel)}</strong> and tap <strong>Start</strong> once.`}
+      </p>
+      <p>
+        Telegram keeps the shared account name, but the chat immediately introduces <strong>${escapeHtml(details.brandName)}</strong> as your ${escapeHtml(details.brandRole)} and routes every message into this bot's inbox.
+      </p>
+      ${renderWizardSteps(
+        connection.connected
+          ? [
+              "Open the Telegram chat to test the connection.",
+              `Send a message and ${details.brandName} will reply in its own brand voice.`,
+              "Watch the conversation appear in your universal inbox automatically.",
+            ]
+          : [
+              `Open ${details.gatewayLabel} in Telegram.`,
+              "Tap Start once inside Telegram.",
+              `Wait for the branded welcome message from ${details.brandName}.`,
+              "Send one test message to confirm everything is live.",
+            ],
+      )}
+      <div class="note-banner" style="margin-top: 16px;">
+        <strong>${escapeHtml(details.brandName)} preview</strong><br />
+        ${formatMultilineHtml(details.introText)}
+      </div>
+    `;
+    el.wizardPairPanel.style.display = "none";
+    return;
+  }
+
+  if (channel.id === "whatsapp") {
+    const isCodeMode = wizardWhatsAppMode === "code";
+    el.wizardActionBody.innerHTML = `
+      <p>
+        ${
+          isCodeMode
+            ? "You chose phone-number login. Follow the steps below on your phone."
+            : "Choose the easiest option: scan the QR code, or request a phone-number code if you prefer."
+        }
+      </p>
+      ${renderWizardSteps(
+        isCodeMode
+          ? [
+              "Open WhatsApp on your phone.",
+              "Go to Settings and then Linked Devices.",
+              "Tap Link a device, then choose Link with phone number instead.",
+              "Enter the 8-character code shown below inside WhatsApp.",
+              "Wait a few seconds for Sharp AI to mark this channel as connected.",
+            ]
+          : [
+              "Open WhatsApp on your phone.",
+              "Go to Settings and then Linked Devices.",
+              "Tap Link a device.",
+              "Scan the QR code shown here, or request a phone-number code below.",
+            ],
+      )}
+      ${
+        isCodeMode
+          ? `
+            <div class="note-banner" style="margin-top: 16px;">
+              <strong>Important</strong><br />
+              Enter the code inside WhatsApp on your phone. Do not type it into Sharp AI.
+            </div>
+          `
+          : ""
+      }
+    `;
+    el.wizardPairPanel.style.display = "";
+    return;
+  }
+
+  if (channel.id === "webchat") {
+    el.wizardActionBody.innerHTML = `
+      <p>
+        Your hosted web chat is live immediately. Share the link below to start receiving messages without installing anything.
+      </p>
+      ${renderWizardSteps([
+        "Copy the hosted chat link below.",
+        "Open it in a new tab to test the experience yourself.",
+        "Share the link with customers or embed it on your website later.",
+        "Every new conversation will land in the universal inbox automatically.",
+      ])}
+    `;
+    el.wizardPairPanel.style.display = "none";
+    return;
+  }
 
   if (channel.id === "telegram") {
     const details = getTelegramBrandDetails(connection);
@@ -489,6 +671,9 @@ function renderWizardAction(channel, connection) {
 
 async function refreshWizard(channelId, connectNow = false) {
   wizardChannelId = channelId;
+  wizardConnection = null;
+  wizardWhatsAppMode = "qr";
+  clearWizardAutoClose();
   const channel = CHANNELS.find((item) => item.id === channelId);
   if (!channel) return;
 
@@ -529,6 +714,9 @@ async function refreshWizard(channelId, connectNow = false) {
     configureWizardLink(connection, channelId);
     await loadWizardQr(channelId);
     await refreshPageData();
+    if (handleConnectedWizardState(channel, connection)) {
+      return;
+    }
   } catch (err) {
     el.wizardStatusText.textContent = err.message;
     el.wizardActionBody.innerHTML = `<p>Please try again in a few seconds.</p>`;
@@ -550,10 +738,13 @@ async function refreshWizard(channelId, connectNow = false) {
         configureWizardLink(connection, wizardChannelId);
         await loadWizardQr(wizardChannelId);
         await refreshPageData();
+        if (handleConnectedWizardState(selected, connection)) {
+          return;
+        }
         if (connection.connected && window.showToast) {
           window.showToast(`${selected.name} connected`, "success", "✅");
         }
-        if (connection.connected || connection.status === "needs_attention") {
+        if (connection.status === "needs_attention") {
           clearWizardPolling();
         }
       } catch {
@@ -580,7 +771,18 @@ async function requestWhatsAppPairCode() {
         body: JSON.stringify({ number }),
       },
     );
+    wizardWhatsAppMode = "code";
     updatePairCode(result.code || "");
+    renderWizardAction(
+      CHANNELS.find((item) => item.id === "whatsapp"),
+      wizardConnection || {
+        status: "connecting",
+        statusLabel: "Connecting",
+        statusReason:
+          "Waiting for you to finish phone verification in WhatsApp.",
+      },
+    );
+    await loadWizardQr("whatsapp");
     window.showToast?.("Pairing code ready", "success", "🔑");
   } catch (err) {
     window.showToast?.(err.message, "error", "⚠️");
@@ -611,7 +813,10 @@ async function disconnectChannel(channelId) {
 
 function closeChannelWizard() {
   wizardChannelId = "";
+  wizardConnection = null;
+  wizardWhatsAppMode = "qr";
   clearWizardPolling();
+  clearWizardAutoClose();
   el.modal.classList.remove("open");
 }
 
@@ -632,6 +837,8 @@ async function initialize() {
     `;
     return;
   }
+
+  renderLoadingChannels();
 
   try {
     await loadBot();

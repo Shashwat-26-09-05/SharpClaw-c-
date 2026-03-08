@@ -157,7 +157,7 @@
 
       .wizard-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.9fr);
+        grid-template-columns: 1fr;
         gap: 24px;
       }
 
@@ -182,6 +182,7 @@
 
       .wizard-card-list {
         display: grid;
+        grid-template-columns: 1fr;
         gap: 18px;
       }
 
@@ -197,6 +198,171 @@
           ),
           rgba(1, 1, 3, 0.94);
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+      }
+
+      .channel-loading-state {
+        display: grid;
+        gap: 18px;
+      }
+
+      .loading-progress-card {
+        padding: 20px 22px;
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background:
+          radial-gradient(
+            circle at top right,
+            rgba(250, 204, 21, 0.08),
+            transparent 32%
+          ),
+          rgba(1, 1, 3, 0.92);
+      }
+
+      .loading-progress-card strong {
+        display: block;
+        font-family: var(--font-title);
+        font-size: 18px;
+      }
+
+      .loading-progress-card p {
+        margin: 10px 0 0;
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 1.7;
+      }
+
+      .loading-progress-bar {
+        position: relative;
+        margin-top: 16px;
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .loading-progress-bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 34%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #facc15, #f43f5e);
+        box-shadow: 0 0 20px rgba(250, 204, 21, 0.28);
+        animation: loading-slide 1.2s ease-in-out infinite;
+      }
+
+      .loading-card-grid {
+        display: grid;
+        gap: 16px;
+      }
+
+      .loading-channel-card {
+        padding: 22px;
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .loading-channel-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .loading-channel-icon,
+      .loading-pill,
+      .loading-line,
+      .loading-meta-box,
+      .loading-button {
+        background: linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.04),
+          rgba(255, 255, 255, 0.1),
+          rgba(255, 255, 255, 0.04)
+        );
+        background-size: 220% 100%;
+        animation: skeleton-shimmer 1.35s linear infinite;
+      }
+
+      .loading-channel-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 18px;
+        flex-shrink: 0;
+      }
+
+      .loading-copy {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .loading-line {
+        height: 14px;
+        border-radius: 999px;
+      }
+
+      .loading-line.title {
+        width: 180px;
+        height: 20px;
+      }
+
+      .loading-line.short {
+        width: 48%;
+      }
+
+      .loading-line + .loading-line {
+        margin-top: 10px;
+      }
+
+      .loading-pill {
+        width: 120px;
+        height: 34px;
+        border-radius: 999px;
+      }
+
+      .loading-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .loading-meta-box {
+        height: 62px;
+        border-radius: 16px;
+      }
+
+      .loading-button-row {
+        display: flex;
+        gap: 10px;
+        margin-top: 18px;
+        flex-wrap: wrap;
+      }
+
+      .loading-button {
+        width: 138px;
+        height: 42px;
+        border-radius: 14px;
+      }
+
+      @keyframes skeleton-shimmer {
+        0% {
+          background-position: 200% 0;
+        }
+
+        100% {
+          background-position: -200% 0;
+        }
+      }
+
+      @keyframes loading-slide {
+        0% {
+          transform: translateX(-120%);
+        }
+
+        100% {
+          transform: translateX(320%);
+        }
       }
 
       .channel-card-head {
@@ -353,50 +519,13 @@
         font-size: 12px;
       }
 
-      .inbox-preview-list {
-        display: grid;
-        gap: 12px;
-        margin-top: 16px;
-      }
-
-      .inbox-preview-item {
+      .wizard-shell {
+        width: min(1040px, calc(100vw - 32px));
+        max-height: calc(100dvh - 32px);
+        margin: auto;
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        padding: 14px 16px;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        text-decoration: none;
-        color: inherit;
-      }
-
-      .inbox-preview-head {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .mini-channel-badge {
-        padding: 5px 8px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text-3);
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
-      .inbox-preview-item p {
-        margin: 0;
-        color: var(--text-2);
-        font-size: 13px;
-        line-height: 1.6;
-      }
-
-      .wizard-shell {
-        width: min(720px, 100%);
+        overflow: hidden;
         background:
           radial-gradient(
             circle at top right,
@@ -416,11 +545,31 @@
 
       .wizard-body {
         display: grid;
-        gap: 18px;
+        grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+        align-items: start;
+        column-gap: 20px;
+        row-gap: 18px;
+        min-height: 0;
+        overflow-y: auto;
         padding: 0 28px 28px;
       }
 
+      #wizardStatusPanel,
+      #wizardActionPanel {
+        grid-column: 1;
+      }
+
+      #wizardQrPanel,
+      #wizardPairPanel {
+        grid-column: 2;
+      }
+
+      #wizardLinkBox {
+        grid-column: 1 / -1;
+      }
+
       .wizard-panel {
+        display: block;
         padding: 18px 20px;
         border-radius: 20px;
         background: rgba(255, 255, 255, 0.03);
@@ -443,6 +592,38 @@
         margin-bottom: 10px;
       }
 
+      .wizard-step-list {
+        display: grid;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .wizard-step-item {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 12px;
+        align-items: flex-start;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .wizard-step-item span {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        background: rgba(250, 204, 21, 0.12);
+        color: var(--gold);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
       .wizard-qr-wrap {
         display: grid;
         place-items: center;
@@ -450,8 +631,9 @@
       }
 
       .wizard-qr-wrap img {
-        width: 220px;
-        height: 220px;
+        width: min(220px, 100%);
+        aspect-ratio: 1;
+        height: auto;
         padding: 10px;
         border-radius: 20px;
         background: #fff;
@@ -512,10 +694,26 @@
         color: var(--text-2);
       }
 
-      @media (max-width: 920px) {
+      @media (max-width: 980px) {
         .channel-hero,
         .wizard-layout {
           grid-template-columns: 1fr;
+        }
+
+        .wizard-shell {
+          width: min(760px, calc(100vw - 24px));
+        }
+
+        .wizard-body {
+          grid-template-columns: 1fr;
+        }
+
+        #wizardStatusPanel,
+        #wizardActionPanel,
+        #wizardQrPanel,
+        #wizardPairPanel,
+        #wizardLinkBox {
+          grid-column: auto;
         }
       }
 
@@ -526,6 +724,7 @@
         }
 
         .channel-meta-grid,
+        .loading-meta-grid,
         .onboarding-strip {
           grid-template-columns: 1fr;
         }
@@ -538,10 +737,58 @@
           margin-left: 0;
         }
 
+        .hero-actions {
+          width: 100%;
+        }
+
+        .hero-actions .cta-btn {
+          width: 100%;
+        }
+
         .wizard-shell .modal-header,
         .wizard-body {
           padding-left: 18px;
           padding-right: 18px;
+        }
+
+        .wizard-shell {
+          width: calc(100vw - 16px);
+          max-height: calc(100dvh - 20px);
+          border-radius: 22px;
+        }
+
+        .wizard-qr-wrap {
+          min-height: 180px;
+        }
+
+        .wizard-qr-wrap img {
+          width: min(200px, 100%);
+        }
+      }
+
+      @media (max-height: 820px) {
+        .modal-overlay {
+          align-items: flex-start;
+          overflow-y: auto;
+          padding-top: 16px;
+          padding-bottom: 16px;
+        }
+
+        .wizard-shell {
+          max-height: calc(100dvh - 32px);
+        }
+
+        .wizard-body {
+          gap: 14px;
+          padding-bottom: 20px;
+        }
+
+        .wizard-qr-wrap {
+          min-height: 160px;
+        }
+
+        .wizard-qr-wrap img {
+          width: min(180px, 100%);
         }
       }
     </style>
@@ -572,9 +819,6 @@
             </div>
           </div>
           <div class="hero-actions">
-            <a id="openInboxLink" href="inbox.html" class="cta-btn cta-primary"
-              >Open Universal Inbox</a
-            >
             <a id="editBotLink" href="builder.html" class="cta-btn cta-ghost"
               >Edit Bot</a
             >
@@ -618,14 +862,6 @@
               </div>
             </div>
           </div>
-
-          <div class="sidebar-card">
-            <div class="section-kicker">Recent Conversations</div>
-            <h2 class="section-title" style="font-size: 22px">
-              Universal inbox preview
-            </h2>
-            <div id="inboxPreview" class="inbox-preview-list"></div>
-          </div>
         </aside>
       </section>
     </main>
@@ -650,7 +886,7 @@
           </button>
         </div>
         <div class="wizard-body">
-          <div class="wizard-panel">
+          <div class="wizard-panel" id="wizardStatusPanel">
             <h4>Status</h4>
             <p id="wizardStatusText">Preparing wizard…</p>
           </div>
@@ -690,8 +926,8 @@
     </div>
 
     <div id="toastContainer" class="toast-container"></div>
-    <script type="module" src="platform.js"></script>
-    <script type="module" src="channels-wizard.js"></script>
+    <script type="module" src="platform.js?v=20260308b"></script>
+    <script type="module" src="channels-wizard.js?v=20260308b"></script>
     <script src="animation.js" defer></script>
   </body>
 </html>

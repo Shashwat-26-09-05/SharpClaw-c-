@@ -84,6 +84,268 @@ function sessionFolderForBot(botId) {
   );
 }
 
+async function ensurePairingCodeHook(client) {
+  const page = client?.pupPage;
+  if (!page || typeof page.evaluate !== "function") return;
+
+  try {
+    await page.evaluate(() => {
+      if (typeof window.onCodeReceivedEvent !== "function") {
+        window.onCodeReceivedEvent = (code) => code;
+      }
+    });
+  } catch (err) {
+    console.error("WA pairing hook setup failed:", err.message);
+  }
+}
+
+async function requestPairingCodeFromPage(client, phoneNumber) {
+  const page = client?.pupPage;
+  if (!page || typeof page.evaluate !== "function") {
+    return client.requestPairingCode(phoneNumber);
+  }
+
+  return await page.evaluate(async (safePhoneNumber) => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const describeError = (err) => {
+      if (!err) return "";
+      if (typeof err === "string") return err.trim();
+      if (typeof err?.message === "string" && err.message.trim()) {
+        return err.message.trim();
+      }
+
+      const details = {};
+      for (const key of [
+        "name",
+        "code",
+        "status",
+        "statusCode",
+        "reason",
+        "error",
+        "message",
+      ]) {
+        if (
+          err[key] !== undefined &&
+          err[key] !== null &&
+          String(err[key]).trim()
+        ) {
+          details[key] = String(err[key]).trim();
+        }
+      }
+
+      if (Object.keys(details).length) {
+        return Object.entries(details)
+          .map(([key, value]) => `${key}:${value}`)
+          .join(", ");
+      }
+
+      try {
+        const serialized = JSON.stringify(err);
+        if (serialized && serialized !== "{}") return serialized;
+      } catch {}
+
+      return String(err).trim();
+    };
+
+    const waitForValue = async (
+      getValue,
+      timeoutMs = 15000,
+      intervalMs = 250,
+    ) => {
+      const expiresAt = Date.now() + timeoutMs;
+      while (Date.now() < expiresAt) {
+        const value = getValue();
+        if (value) return value;
+        await wait(intervalMs);
+      }
+      return null;
+    };
+
+    const waitForLoginState = async () => {
+      const expiresAt = Date.now() + 15000;
+      while (Date.now() < expiresAt) {
+        const state = window.AuthStore?.AppState?.state || "";
+        if (state === "UNPAIRED" || state === "UNPAIRED_IDLE") {
+          return state;
+        }
+        if (
+          state &&
+          state !== "OPENING" &&
+          state !== "UNLAUNCHED" &&
+          state !== "PAIRING"
+        ) {
+          throw new Error(`unsupported_app_state:${state}`);
+        }
+        await wait(250);
+      }
+      throw new Error("pairing_not_ready");
+    };
+
+    const authStore = await waitForValue(() =>
+      window.AuthStore && window.AuthStore.AppState ? window.AuthStore : null,
+    );
+    if (!authStore) {
+      throw new Error("missing_auth_store");
+    }
+
+    await waitForLoginState();
+
+    const pairingUtils = await waitForValue(
+      () => window.AuthStore?.PairingCodeLinkUtils || null,
+    );
+    if (!pairingUtils) {
+      throw new Error("pairing_utils_unavailable");
+    }
+
+    if (window.codeInterval) {
+      clearInterval(window.codeInterval);
+      window.codeInterval = null;
+    }
+
+    if (typeof window.onCodeReceivedEvent !== "function") {
+      window.onCodeReceivedEvent = (code) => code;
+    }
+
+    pairingUtils.setPairingType("ALT_DEVICE_LINKING");
+    await pairingUtils.initializeAltDeviceLinking();
+
+    try {
+      const code = await pairingUtils.startAltLinkingFlow(
+        safePhoneNumber,
+        true,
+      );
+      return window.onCodeReceivedEvent(code);
+    } catch (firstErr) {
+      try {
+        const code = await pairingUtils.startAltLinkingFlow(
+          safePhoneNumber,
+          false,
+        );
+        return window.onCodeReceivedEvent(code);
+      } catch (secondErr) {
+        const fallbackMessage =
+          describeError(secondErr) || describeError(firstErr) || "";
+        throw new Error(
+          fallbackMessage
+            ? `pairing_flow_failed:${fallbackMessage}`
+            : "pairing_flow_failed",
+        );
+      }
+    }
+  }, phoneNumber);
+}
+
+async function getPairingReadiness(client) {
+  const page = client?.pupPage;
+  if (!page || typeof page.evaluate !== "function") {
+    return {
+      ready: true,
+      state: "",
+      hasAuthStore: false,
+      hasPairingUtils: false,
+    };
+  }
+
+  try {
+    return await page.evaluate(async () => {
+      const authStore = window.AuthStore;
+      if (!authStore || !authStore.AppState) {
+        return {
+          ready: false,
+          state: "missing_auth_store",
+          hasAuthStore: false,
+          hasPairingUtils: false,
+        };
+      }
+
+      let state = authStore.AppState.state;
+      if (
+        state === "OPENING" ||
+        state === "UNLAUNCHED" ||
+        state === "PAIRING"
+      ) {
+        await new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 10000);
+          authStore.AppState.on(
+            "change:state",
+            function waitTillReady(_appState, nextState) {
+              if (
+                nextState !== "OPENING" &&
+                nextState !== "UNLAUNCHED" &&
+                nextState !== "PAIRING"
+              ) {
+                clearTimeout(timeout);
+                authStore.AppState.off("change:state", waitTillReady);
+                resolve();
+              }
+            },
+          );
+        });
+      }
+
+      state = authStore.AppState.state;
+      return {
+        ready: state === "UNPAIRED" || state === "UNPAIRED_IDLE",
+        state,
+        hasAuthStore: true,
+        hasPairingUtils: Boolean(authStore.PairingCodeLinkUtils),
+      };
+    });
+  } catch (err) {
+    return {
+      ready: false,
+      state: "readiness_check_failed",
+      hasAuthStore: false,
+      hasPairingUtils: false,
+      error: err.message,
+    };
+  }
+}
+
+function normalizePairingRequestError(err, readiness = {}) {
+  const rawMessage = String(err?.message || err || "").trim();
+  if (readiness.state === "missing_auth_store") {
+    return "WhatsApp is still loading. Wait for the QR screen to appear, then request the phone code again.";
+  }
+  if (readiness.state === "unsupported_app_state:CONNECTED") {
+    return "WhatsApp is already linked in this browser session. Disconnect it first if you want to pair a different number.";
+  }
+  if (readiness.ready === false) {
+    return "WhatsApp is not ready for phone-number pairing yet. Wait for the login screen, then try again.";
+  }
+  if (!readiness.hasPairingUtils) {
+    return "This WhatsApp Web session does not support phone-number pairing right now. Use the QR option or refresh the session.";
+  }
+  if (
+    rawMessage === "missing_auth_store" ||
+    rawMessage === "pairing_not_ready" ||
+    /missing_auth_store/i.test(rawMessage)
+  ) {
+    return "WhatsApp is still loading. Wait for the QR screen to appear, then request the phone code again.";
+  }
+  if (
+    rawMessage === "pairing_utils_unavailable" ||
+    /pairing_utils_unavailable/i.test(rawMessage)
+  ) {
+    return "This WhatsApp Web session does not support phone-number pairing right now. Use the QR option or refresh the session.";
+  }
+  if (
+    /unsupported_app_state:/i.test(rawMessage) ||
+    /unsupported app state/i.test(rawMessage)
+  ) {
+    return "WhatsApp is not on the phone-linking screen yet. Wait for the login screen, then try again.";
+  }
+  if (
+    rawMessage === "t: t" ||
+    rawMessage === "[object Object]" ||
+    /Execution context was destroyed/i.test(rawMessage) ||
+    /pairing_flow_failed/i.test(rawMessage)
+  ) {
+    return "WhatsApp could not generate a phone-number pairing code right now. Wait for the login screen to stabilize, then try again, or use the QR option.";
+  }
+  return rawMessage || "Failed to generate pairing code.";
+}
+
 async function destroyExistingClient(state) {
   clearReconnectTimer(state);
   if (!state?.client) return;
@@ -258,14 +520,37 @@ async function requestPairingCode(first, second) {
   const { botId, number } = resolveBotAndNumber(first, second);
   const state = ensureState(botId);
   if (!state.client) return { error: "Client not initialized" };
+  const digits = number.replace(/\D/g, "");
+  if (digits.length < 10) {
+    return {
+      error:
+        "Enter your full phone number with country code, for example 15551234567.",
+    };
+  }
+  if (state.status === "connected") {
+    return {
+      error:
+        "WhatsApp is already connected for this bot. Disconnect it first if you want to link a different device.",
+    };
+  }
   try {
-    state.pairingCode = await state.client.requestPairingCode(
-      number.replace(/\D/g, ""),
-    );
+    await ensurePairingCodeHook(state.client);
+    const readiness = await getPairingReadiness(state.client);
+    if (!readiness.ready) {
+      return {
+        error: normalizePairingRequestError(
+          new Error("Pairing not ready"),
+          readiness,
+        ),
+      };
+    }
+    state.pairingCode = await requestPairingCodeFromPage(state.client, digits);
     return { code: state.pairingCode };
   } catch (err) {
+    const readiness = await getPairingReadiness(state.client);
+    const message = normalizePairingRequestError(err, readiness);
     console.error(`WA[${botId}] Pairing code request failed:`, err);
-    return { error: err.message };
+    return { error: message };
   }
 }
 
