@@ -264,212 +264,27 @@
     <div id="toastContainer" class="toast-container"></div>
     <script type="module" src="platform.js?v=20260308b"></script>
     <script src="animation.js" defer></script>
-    <script>
-      const categories = [
-        "support",
-        "sales",
-        "developer",
-        "education",
-        "entertainment",
-        "finance",
-        "health",
-      ];
-      const models = ["GPT-5 mini", "Claude 3.5", "Llama 3", "Gemini 2.0"];
-      const descriptors = {
-        support: [
-          "FAQ Assistant",
-          "Tech Helper",
-          "Refund Agent",
-          "Onboarding Bot",
-          "Ticket Router",
-          "Billing Support",
-          "IT Helpdesk",
-          "Community Mod",
-          "Feedback Collector",
-          "Retention Specialist",
-        ],
-        sales: [
-          "Lead Qualifier",
-          "Demo Booker",
-          "Outreach Bot",
-          "Upsell Agent",
-          "Price Negotiator",
-          "Cold Emailer",
-          "CRM Sync Bot",
-          "Contract Drafter",
-          "Product Recommender",
-          "Discount Approver",
-        ],
-        developer: [
-          "Code Reviewer",
-          "Bug Squasher",
-          "API Doc Generator",
-          "Regex Helper",
-          "Git Assistant",
-          "DB Query Builder",
-          "Architect Bot",
-          "Refactor buddy",
-          "Test Writer",
-          "DevOps Monitor",
-        ],
-        education: [
-          "Math Tutor",
-          "Language Coach",
-          "History Guide",
-          "Science Explainer",
-          "Vocab Builder",
-          "Essay Grader",
-          "Study Planner",
-          "Physics Sim Bot",
-          "Chemistry Helper",
-          "Coding Instructor",
-        ],
-        entertainment: [
-          "Story Weaver",
-          "Joke Generator",
-          "Trivia Master",
-          "RPG Game Master",
-          "Movie Recommender",
-          "Poetry Writer",
-          "Music Suggestor",
-          "Meme Creator",
-          "Character Chat",
-          "Horror Storyteller",
-        ],
-        finance: [
-          "Crypto Analyst",
-          "Stock Tracker",
-          "Budget Planner",
-          "Tax Helper",
-          "Expense Categorizer",
-          "Investment Guide",
-          "Portfolio Manager",
-          "Savings Coach",
-          "DeFi Explainer",
-          "Forex Predictor",
-        ],
-        health: [
-          "Diet Planner",
-          "Workout Coach",
-          "Mental Health Companion",
-          "Symptom Checker",
-          "Meditation Guide",
-          "Sleep Tracker Auth",
-          "Hydration Reminder",
-          "Macro Calculator",
-          "Stretching Coach",
-          "Habit Builder",
-        ],
-      };
-      const refUrls = {
-        support: "https://intercom.com/blog/customer-service-guide/",
-        sales: "https://blog.hubspot.com/sales/sales-techniques",
-        developer:
-          "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide",
-        education: "https://www.khanacademy.org/",
-        entertainment: "https://tvtropes.org/",
-        finance: "https://www.investopedia.com/",
-        health: "https://www.healthline.com/",
-      };
-      const emojis = {
-        support: ["🎧", "💻", "💸", "👋", "🔀", "💳", "🛠️", "🛡️", "📝", "🤝"],
-        sales: ["🎯", "📅", "📫", "📈", "🤝", "✉️", "🔄", "📄", "🛍️", "✅"],
-        developer: ["👀", "🐛", "📚", "🔍", "🐙", "💾", "🏗️", "🧹", "🧪", "📈"],
-        education: ["🧮", "🌍", "📜", "🔬", "📖", "📝", "📅", "🍎", "🧪", "💻"],
-        entertainment: [
-          "📖",
-          "😂",
-          "🎲",
-          "🐉",
-          "🍿",
-          "✍️",
-          "🎵",
-          "🖼️",
-          "🎭",
-          "👻",
-        ],
-        finance: ["📊", "📈", "💰", "🧾", "🗂️", "🧭", "💼", "🐷", "🔗", "💱"],
-        health: ["🥗", "💪", "🧠", "🩺", "🧘", "😴", "💧", "⚖️", "🤸", "🧱"],
-      };
-      let bots = [];
-      let idCount = 1;
-      const FEATURED_TEMPLATES = [
-        {
-          id: "social-relay-template",
-          name: "Social Relay Bot",
-          emoji: "\uD83D\uDCE1",
-          category: "sales",
-          model: "Llama 3",
-          installs: 2100,
-          price: 0,
-          description:
-            "Receive post text + image in Telegram and relay to Telegram + WhatsApp groups.",
-          system:
-            "You are a social relay bot. Your primary job is to publish exactly what authorized users send (text and/or one image) to configured Telegram and WhatsApp groups. Do not rewrite content unless the user explicitly asks for editing.",
-          refUrl: "https://core.telegram.org/bots/api",
-        },
-        {
-          id: "exchange-balance-reporter-template",
-          name: "Exchange Balance Reporter",
-          emoji: "\uD83D\uDCB0",
-          category: "finance",
-          model: "Llama 3",
-          installs: 980,
-          price: 0,
-          description:
-            "Connects BitMart and Coinstore APIs and sends your balances to Telegram every day at 5:30 PM.",
-          system:
-            "You are a crypto treasury reporting assistant. Keep updates concise, numeric, and suitable for daily operations reporting.",
-          refUrl: "https://openapidoc.bitmart.com/",
-        },
-      ];
-      for (let c of categories) {
-        for (let i = 0; i < 10; i++) {
-          const templateOrdinal = idCount;
-          bots.push({
-            id: "t" + idCount++,
-            name: descriptors[c][i],
-            emoji: emojis[c][i],
-            category: c,
-            // Keep template attributes deterministic so builder receives stable config.
-            model: models[(templateOrdinal - 1) % models.length],
-            installs: 1000 + templateOrdinal * 317,
-            price: 0,
-            description: `A specialized ${c} bot focusing on ${descriptors[c][i].toLowerCase()} tasks.`,
-            system: `You are an expert ${descriptors[c][i]} AI. Be exceptionally helpful and accurate in the ${c} domain. Your working style is defined by your deep knowledge of ${c} workflows, offering actionable steps, clear answer descriptions, and providing reference links when appropriate.`,
-            refUrl:
-              refUrls[c] ||
-              "https://en.wikipedia.org/wiki/Artificial_intelligence",
-          });
-        }
-      }
-      const MARKETPLACE_TEMPLATES = [...FEATURED_TEMPLATES, ...bots];
+    <script type="module">
+      import { MARKETPLACE_TEMPLATES } from "./bots_data.js";
 
       let activeCat = "all";
       let installTmpl = null;
 
-      function setCat(cat, btn) {
-        activeCat = cat;
-        document
-          .querySelectorAll(".cat-btn")
-          .forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        renderMarket();
-      }
-
-      function renderMarket() {
+      const renderMarket = (window.renderMarket = function renderMarket() {
         const q = (
           document.getElementById("mSearch")?.value || ""
         ).toLowerCase();
         let tmpl = MARKETPLACE_TEMPLATES;
-        if (activeCat !== "all")
+        if (activeCat !== "all") {
           tmpl = tmpl.filter((t) => t.category === activeCat);
-        if (q)
+        }
+        if (q) {
           tmpl = tmpl.filter(
             (t) =>
               t.name.toLowerCase().includes(q) ||
               t.description.toLowerCase().includes(q),
           );
+        }
 
         document.getElementById("marketGrid").innerHTML = tmpl.length
           ? tmpl
@@ -485,16 +300,25 @@
           </div>
           <p class="mc-desc">${esc(t.description)}</p>
           <div class="mc-footer">
-            <span class="mc-installs">⬇ ${t.installs.toLocaleString()} installs</span>
+            <span class="mc-installs">&#11015; ${t.installs.toLocaleString()} installs</span>
             <span class="mc-price-free">${t.price === 0 ? "Free" : "$" + t.price + " $Sharp"}</span>
           </div>
           <button class="cta-btn cta-primary" onclick="openInstall('${t.id}')"
-            style="width:100%;margin-top:14px;padding:10px">Use Template →</button>
+            style="width:100%;margin-top:14px;padding:10px">Use Template &rarr;</button>
         </div>`,
               )
               .join("")
-          : `<div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--text-2)"><div style="font-size:48px;margin-bottom:16px">🔍</div><h3>No templates found</h3></div>`;
-      }
+          : '<div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--text-2)"><div style="font-size:48px;margin-bottom:16px">&#128269;</div><h3>No templates found</h3></div>';
+      });
+
+      const setCat = (window.setCat = function setCat(cat, btn) {
+        activeCat = cat;
+        document
+          .querySelectorAll(".cat-btn")
+          .forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderMarket();
+      });
 
       function esc(s) {
         return String(s || "")
@@ -511,8 +335,9 @@
 
       function isLikelyAuthenticated() {
         if (document.querySelector(".nav-user-profile")) return true;
-        if (document.querySelector('.nav-btn-ghost[href="login.html"]'))
+        if (document.querySelector('.nav-btn-ghost[href="login.html"]')) {
           return false;
+        }
         try {
           for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
@@ -529,7 +354,7 @@
         window.location.href = `login.html?next=${encodeURIComponent(nextUrl)}`;
       }
 
-      function openInstall(id) {
+      const openInstall = (window.openInstall = function openInstall(id) {
         if (!isLikelyAuthenticated()) {
           redirectToLoginForTemplate(id);
           return;
@@ -546,7 +371,9 @@
         document.getElementById("installConfirmBtn").onclick = () => {
           const bn = document.getElementById("botNameInput").value.trim();
           if (!bn) {
-            showToast("Please enter a bot name first!", "error", "⚠️");
+            if (typeof window.showToast === "function") {
+              window.showToast("Please enter a bot name first!", "error", "!");
+            }
             return;
           }
           window.location.href =
@@ -557,10 +384,11 @@
         };
         document.getElementById("installModal").classList.add("open");
         setTimeout(() => document.getElementById("botNameInput").focus(), 100);
-      }
-      function closeInstall() {
+      });
+
+      const closeInstall = (window.closeInstall = function closeInstall() {
         document.getElementById("installModal").classList.remove("open");
-      }
+      });
 
       renderMarket();
 

@@ -624,6 +624,8 @@
                   id="loginPhoneNumber"
                   type="tel"
                   placeholder="1234567890"
+                  inputmode="tel"
+                  autocomplete="tel-national"
                 />
               </div>
             </div>
@@ -637,6 +639,8 @@
                   type="text"
                   placeholder="6-digit code"
                   maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
                 />
               </div>
             </div>
@@ -778,6 +782,8 @@
                   id="regPhoneNumber"
                   type="tel"
                   placeholder="1234567890"
+                  inputmode="tel"
+                  autocomplete="tel-national"
                 />
               </div>
             </div>
@@ -791,6 +797,8 @@
                   type="text"
                   placeholder="6-digit code"
                   maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
                 />
               </div>
             </div>
@@ -817,7 +825,7 @@
     <script type="module" src="platform.js?v=20260308b"></script>
     <script src="animation.js" defer></script>
     <script type="module">
-      import { auth, db } from "./firebase.js";
+      import { auth, db } from "./firebase.js?v=20260309b";
       import {
         signInWithEmailAndPassword,
         createUserWithEmailAndPassword,
@@ -874,6 +882,10 @@
         document.getElementById("panelRegister").style.display = !isLogin
           ? ""
           : "none";
+        resetPhoneFlow(isLogin ? "reg" : "login", {
+          keepPhone: true,
+          clearAlertBox: true,
+        });
       };
 
       window.switchMethod = (panel, method) => {
@@ -885,6 +897,7 @@
           document.getElementById("phoneLoginForm").style.display = isEmail
             ? "none"
             : "";
+          if (isEmail) resetPhoneFlow("login");
           document
             .querySelectorAll("#panelLogin .method-btn")[0]
             .classList.toggle("active", isEmail);
@@ -898,6 +911,7 @@
           document.getElementById("phoneRegisterForm").style.display = isEmail
             ? "none"
             : "";
+          if (isEmail) resetPhoneFlow("reg");
           document
             .querySelectorAll("#panelRegister .method-btn")[0]
             .classList.toggle("active", isEmail);
@@ -1110,24 +1124,30 @@
         .addEventListener("submit", handleEmailRegister);
 
       // ── Google Auth ──
+      async function completeGoogleAuth(user, successMessage) {
+        const synced = await syncUserBestEffort(user);
+        if (!synced) {
+          showToast(
+            "Signed in, but Firestore access is blocked by rules.",
+            "info",
+            "â„¹ï¸",
+          );
+        }
+        showToast(successMessage, "success", "ðŸŽ‰");
+        autoCreatePolygonWallet(user);
+        goAfterAuth(1500);
+      }
+
       async function handleGoogleAuth() {
         const provider = new GoogleAuthProvider();
         try {
           const result = await signInWithPopup(auth, provider);
-          const synced = await syncUserBestEffort(result.user);
-          if (!synced) {
-            showToast(
-              "Signed in, but Firestore access is blocked by rules.",
-              "info",
-              "ℹ️",
-            );
-          }
-          showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
-          // Auto-create Polygon wallet for new Google sign-up (non-blocking)
-          autoCreatePolygonWallet(result.user);
-          goAfterAuth(1500);
+          await completeGoogleAuth(
+            result.user,
+            "Welcome to Sharp AI! Ã°Å¸Å¡â‚¬",
+          );
         } catch (err) {
-          showToast(err.message.replace("Firebase: ", ""), "error", "⚠️");
+          showToast(err.message.replace("Firebase: ", ""), "error", "âš ï¸");
         }
       }
       document
@@ -1136,8 +1156,6 @@
       document
         .getElementById("googleRegisterBtn")
         .addEventListener("click", handleGoogleAuth);
-
-      // ── Phone Auth Logic ──
       let loginConfirmation = null;
       let regConfirmation = null;
 
@@ -1151,6 +1169,102 @@
         window[verifierKey] = new RecaptchaVerifier(auth, containerId, {
           size: "invisible",
         });
+      }
+
+      function resetRecaptcha(type) {
+        const verifierKey = type === "login" ? "loginVerifier" : "regVerifier";
+        const verifier = window[verifierKey];
+        if (verifier && typeof verifier.clear === "function") {
+          verifier.clear();
+        }
+        window[verifierKey] = null;
+      }
+
+      function getPhoneAuthDom(type) {
+        const isLogin = type === "login";
+        return {
+          confirmationKey: isLogin ? "loginConfirmation" : "regConfirmation",
+          otpGroup: document.getElementById(
+            isLogin ? "loginOtpGroup" : "regOtpGroup",
+          ),
+          otpInput: document.getElementById(
+            isLogin ? "loginOtpCode" : "regOtpCode",
+          ),
+          phoneInput: document.getElementById(
+            isLogin ? "loginPhoneNumber" : "regPhoneNumber",
+          ),
+          countryInput: document.getElementById(
+            isLogin ? "loginCountryCode" : "regCountryCode",
+          ),
+          submitText: document.getElementById(
+            isLogin ? "loginPhoneBtnText" : "registerPhoneBtnText",
+          ),
+        };
+      }
+
+      function resetPhoneFlow(type, options = {}) {
+        const { keepPhone = true, clearAlertBox = false } = options;
+        const { confirmationKey, otpGroup, otpInput, phoneInput, submitText } =
+          getPhoneAuthDom(type);
+
+        if (confirmationKey === "loginConfirmation") loginConfirmation = null;
+        else regConfirmation = null;
+
+        resetRecaptcha(type);
+        otpGroup?.classList.remove("show");
+        if (otpInput) otpInput.value = "";
+        if (!keepPhone && phoneInput) phoneInput.value = "";
+        if (submitText) submitText.textContent = "Send Code ->";
+        if (clearAlertBox)
+          clearAlert(type === "login" ? "loginAlert" : "registerAlert");
+      }
+
+      function normalizePhoneNumber(countryCode, phoneValue) {
+        const cc = String(countryCode || "").trim();
+        const digits = String(phoneValue || "").replace(/\D+/g, "");
+        const normalizedDigits = digits.replace(/^0+/, "");
+        return `${cc}${normalizedDigits}`;
+      }
+
+      function getPhoneAuthErrorMessage(err) {
+        const code = String(err?.code || "").toLowerCase();
+        const rawMessage = String(err?.message || "").replace("Firebase: ", "");
+
+        if (code === "auth/operation-not-allowed") {
+          return "Phone sign-in is not enabled in Firebase Authentication.";
+        }
+        if (code === "auth/missing-phone-number") {
+          return "Enter a valid phone number including the country code.";
+        }
+        if (code === "auth/invalid-phone-number") {
+          return "Invalid phone number. Use the number without leading zeroes.";
+        }
+        if (
+          code === "auth/invalid-app-credential" ||
+          code === "auth/captcha-check-failed"
+        ) {
+          return "Phone auth reCAPTCHA failed. Make sure localhost is in Firebase Authorized domains, disable blockers for this page, and retry.";
+        }
+        if (code === "auth/quota-exceeded") {
+          return "Firebase phone auth quota exceeded. Try again later.";
+        }
+        if (code === "auth/too-many-requests") {
+          return "Too many phone auth attempts. Wait a bit and retry.";
+        }
+        if (code === "auth/invalid-verification-code") {
+          return "Invalid verification code. Check the SMS code and try again.";
+        }
+        if (code === "auth/code-expired") {
+          return "This verification code expired. Send a new code and try again.";
+        }
+
+        return rawMessage || "Phone authentication failed.";
+      }
+
+      function isLocalPhoneAuthOrigin() {
+        if (window.location.protocol === "file:") return true;
+        const host = String(window.location.hostname || "").toLowerCase();
+        return ["localhost", "127.0.0.1", "::1"].includes(host);
       }
 
       async function handlePhoneAuth(type, e) {
@@ -1170,21 +1284,32 @@
         const countryVal = document.getElementById(
           isLogin ? "loginCountryCode" : "regCountryCode",
         ).value;
-        const fullPhone = countryVal + phoneVal;
+        const fullPhone = normalizePhoneNumber(countryVal, phoneVal);
         const confirmation = isLogin ? loginConfirmation : regConfirmation;
-        const otpGroup = document.getElementById(
-          isLogin ? "loginOtpGroup" : "regOtpGroup",
-        );
+        const { otpGroup } = getPhoneAuthDom(type);
         const otpCode = document
           .getElementById(isLogin ? "loginOtpCode" : "regOtpCode")
           .value.trim();
 
         clearAlert(alertId);
 
-        // Step 1: Send Code
+        if (isLocalPhoneAuthOrigin()) {
+          resetPhoneFlow(type, { keepPhone: true });
+          return showAlert(
+            alertId,
+            "Firebase phone auth does not work on localhost. Use a real hosted domain or the Auth Emulator/test numbers.",
+            "error",
+          );
+        }
+
         if (!confirmation) {
-          if (!phoneVal)
+          if (!phoneVal) {
             return showAlert(alertId, "Enter phone number", "error");
+          }
+          if (fullPhone === countryVal) {
+            return showAlert(alertId, "Enter a valid phone number", "error");
+          }
+
           setLoading(btnId, spinnerId, textId, true, "Sending...");
           initRecaptcha(type);
           try {
@@ -1196,43 +1321,54 @@
             if (isLogin) loginConfirmation = result;
             else regConfirmation = result;
             otpGroup.classList.add("show");
-            setLoading(btnId, spinnerId, textId, false, "Verify Code →");
+            setLoading(btnId, spinnerId, textId, false, "Verify Code ->");
             showAlert(alertId, "OTP sent to " + fullPhone, "success");
           } catch (err) {
-            showAlert(alertId, err.message.replace("Firebase: ", ""), "error");
-            setLoading(btnId, spinnerId, textId, false, "Send Code →");
+            console.error("[PhoneAuth] send code failed:", err);
+            resetRecaptcha(type);
+            showAlert(alertId, getPhoneAuthErrorMessage(err), "error");
+            setLoading(btnId, spinnerId, textId, false, "Send Code ->");
           }
+          return;
         }
-        // Step 2: Verify Code
-        else {
-          if (!otpCode)
-            return showAlert(alertId, "Enter 6-digit code", "error");
-          setLoading(btnId, spinnerId, textId, true, "Verifying...");
-          try {
-            const result = await confirmation.confirm(otpCode);
-            if (!isLogin) {
-              const name =
-                document.getElementById("regPhoneName").value.trim() ||
-                "Phone User";
-              await updateProfile(result.user, { displayName: name });
-            }
-            const synced = await syncUserBestEffort(result.user);
-            if (!synced) {
-              showToast(
-                "Signed in, but Firestore access is blocked by rules.",
-                "info",
-                "ℹ️",
-              );
-            }
-            showToast("Success! Redirecting...", "success", "🚀");
-            // Auto-create Polygon wallet for phone sign-up (non-blocking)
-            autoCreatePolygonWallet(result.user);
-            goAfterAuth(1500);
-          } catch (err) {
-            showAlert(alertId, "Invalid code. Try again.", "error");
-            setLoading(btnId, spinnerId, textId, false, "Verify Code →");
+
+        if (!otpCode) {
+          return showAlert(alertId, "Enter 6-digit code", "error");
+        }
+
+        setLoading(btnId, spinnerId, textId, true, "Verifying...");
+        try {
+          const result = await confirmation.confirm(otpCode);
+          if (!isLogin) {
+            const name =
+              document.getElementById("regPhoneName").value.trim() ||
+              "Phone User";
+            await updateProfile(result.user, { displayName: name });
           }
+          resetPhoneFlow(type, { keepPhone: true, clearAlertBox: true });
+          const synced = await syncUserBestEffort(result.user);
+          if (!synced) {
+            showToast(
+              "Signed in, but Firestore access is blocked by rules.",
+              "info",
+              "i",
+            );
+          }
+          showToast("Success! Redirecting...", "success", ">>");
+          autoCreatePolygonWallet(result.user);
+          goAfterAuth(1500);
+        } catch (err) {
+          showAlert(alertId, getPhoneAuthErrorMessage(err), "error");
+          setLoading(btnId, spinnerId, textId, false, "Verify Code ->");
         }
+      }
+
+      function bindPhoneFlowReset(type) {
+        const { phoneInput, countryInput } = getPhoneAuthDom(type);
+        const reset = () =>
+          resetPhoneFlow(type, { keepPhone: true, clearAlertBox: true });
+        phoneInput?.addEventListener("input", reset);
+        countryInput?.addEventListener("change", reset);
       }
 
       document
@@ -1241,6 +1377,8 @@
       document
         .getElementById("phoneRegisterForm")
         .addEventListener("submit", (e) => handlePhoneAuth("reg", e));
+      bindPhoneFlowReset("login");
+      bindPhoneFlowReset("reg");
 
       // ── Password strength ──
       document.getElementById("regPassword").addEventListener("input", (e) => {

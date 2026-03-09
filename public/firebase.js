@@ -1,5 +1,4 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-analytics.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
@@ -43,6 +42,18 @@ const REQUIRED_FIREBASE_KEYS = [
 
 function getMissingKeys(firebaseConfig) {
   return REQUIRED_FIREBASE_KEYS.filter((k) => !firebaseConfig?.[k]);
+}
+
+function shouldEnableAnalytics(firebaseConfig) {
+  if (!firebaseConfig?.measurementId) return false;
+  if (window.location.protocol === "file:") return false;
+
+  const host = String(window.location.hostname || "").toLowerCase();
+  if (["localhost", "127.0.0.1", "::1"].includes(host)) {
+    return false;
+  }
+
+  return true;
 }
 
 async function loadFirebaseConfig() {
@@ -97,9 +108,19 @@ const firebaseConfig = await loadFirebaseConfig();
 const app = initializeApp(firebaseConfig);
 let analytics = null;
 try {
-  analytics = getAnalytics(app);
+  if (shouldEnableAnalytics(firebaseConfig)) {
+    const { getAnalytics } =
+      await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-analytics.js");
+    analytics = getAnalytics(app);
+  }
 } catch (_) {}
 const auth = getAuth(app);
-const db = getFirestore(app);
+const firestoreDatabaseId = String(
+  firebaseConfig.firestoreDatabaseId || "",
+).trim();
+const db =
+  firestoreDatabaseId && firestoreDatabaseId !== "(default)"
+    ? getFirestore(app, firestoreDatabaseId)
+    : getFirestore(app);
 
-export { app, analytics, auth, db };
+export { app, analytics, auth, db, firestoreDatabaseId };

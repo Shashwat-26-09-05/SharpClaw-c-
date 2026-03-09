@@ -152,29 +152,41 @@ function createFirestoreAdminMock(initialDocs = []) {
   };
 
   const firestore = { collection: jest.fn(() => collection) };
+  const appRef = { name: "test-admin-app" };
+  const getFirestoreMock = jest.fn(() => firestore);
   const adminMock = {
     apps: [],
     credential: {
       cert: jest.fn((value) => value),
       applicationDefault: jest.fn(() => ({ kind: "applicationDefault" })),
     },
-    initializeApp: jest.fn(),
+    initializeApp: jest.fn(() => appRef),
+    app: jest.fn(() => appRef),
     firestore: jest.fn(() => firestore),
   };
 
-  return { adminMock };
+  return {
+    adminMock,
+    firestoreModuleMock: {
+      getFirestore: getFirestoreMock,
+    },
+    getFirestoreMock,
+  };
 }
 
 function loadIsolatedServerWithFirestore({
   rawServiceAccountEnv,
   initialUsageDocs = [],
+  firestoreDatabaseId,
 }) {
-  const { adminMock } = createFirestoreAdminMock(initialUsageDocs);
+  const { adminMock, firestoreModuleMock, getFirestoreMock } =
+    createFirestoreAdminMock(initialUsageDocs);
   const env = {
     GOOGLE_SERVICE_ACCOUNT_JSON: rawServiceAccountEnv,
     ENABLE_USAGE_FIRESTORE: "true",
     ENABLE_USAGE_FIRESTORE_IN_TEST: "true",
     FIRESTORE_USAGE_COLLECTION: "usageUsers",
+    FIREBASE_FIRESTORE_DATABASE_ID: firestoreDatabaseId,
   };
 
   const isolatedServer = withTemporaryEnv(env, () => {
@@ -182,12 +194,13 @@ function loadIsolatedServerWithFirestore({
     jest.isolateModules(() => {
       jest.doMock("dotenv", () => ({ config: jest.fn() }));
       jest.doMock("firebase-admin", () => adminMock);
+      jest.doMock("firebase-admin/firestore", () => firestoreModuleMock);
       mod = require("../server");
     });
     return mod;
   });
 
-  return { ...isolatedServer, adminMock };
+  return { ...isolatedServer, adminMock, getFirestoreMock };
 }
 
 function seedDefaultChannelMocks() {
@@ -264,6 +277,8 @@ describe("Sharp AI API", () => {
         messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
         appId: process.env.FIREBASE_APP_ID,
         measurementId: process.env.FIREBASE_MEASUREMENT_ID,
+        firestoreDatabaseId:
+          process.env.FIREBASE_FIRESTORE_DATABASE_ID || "(default)",
       });
     });
 
@@ -1349,6 +1364,31 @@ describe("Sharp AI API", () => {
       expect(
         users.body.users.some((u) => u.userId === "firestore_user_1"),
       ).toBe(true);
+    });
+
+    test("loads a named Firestore database when FIREBASE_FIRESTORE_DATABASE_ID is set", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+
+      const { adminMock, getFirestoreMock } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        firestoreDatabaseId: "sharpclaw",
+      });
+
+      expect(adminMock.initializeApp).toHaveBeenCalledTimes(1);
+      expect(getFirestoreMock).toHaveBeenCalledWith(
+        adminMock.initializeApp.mock.results[0].value,
+        "sharpclaw",
+      );
     });
   });
 

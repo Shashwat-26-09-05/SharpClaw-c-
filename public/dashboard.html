@@ -507,6 +507,10 @@
         align-items: center;
       }
 
+      #walletCard {
+        display: none !important;
+      }
+
       .detail-delete-btn {
         width: 100%;
         margin-top: 24px;
@@ -1217,10 +1221,10 @@
 
     <div id="toastContainer" class="toast-container"></div>
 
-    <script type="module" src="platform.js?v=20260308b"></script>
+    <script type="module" src="platform.js?v=20260309b"></script>
     <script src="animation.js" defer></script>
     <script type="module">
-      import { auth, db } from "./firebase.js";
+      import { auth, db } from "./firebase.js?v=20260309b";
       import {
         collection,
         query,
@@ -1273,7 +1277,6 @@
         const params = new URLSearchParams(window.location.search);
         if (params.get("tab")) switchDashTab(params.get("tab"));
 
-        // Load Polygon wallet info
         loadWalletInfo(auth.currentUser);
       });
 
@@ -1363,7 +1366,6 @@
         document.getElementById("profName").value = currentUser.name || "";
         document.getElementById("profEmail").value = currentUser.email || "";
         document.getElementById("profBio").value = currentUser.bio || "";
-        // Wallet address is populated by loadWalletInfo()
       }
 
       window.copyWalletFromProfile = function () {
@@ -1698,6 +1700,23 @@
         const profViewBtn = document.getElementById("profWalletViewBtn");
         if (!container || !user) return;
 
+        const setProfileWalletState = (
+          value,
+          color = "var(--text-3)",
+          explorerUrl = "",
+        ) => {
+          if (profWalletInput) {
+            profWalletInput.value = value;
+            profWalletInput.style.color = color;
+          }
+          if (profCopyBtn)
+            profCopyBtn.style.display = explorerUrl ? "" : "none";
+          if (profViewBtn) {
+            profViewBtn.href = explorerUrl || "#";
+            profViewBtn.style.display = explorerUrl ? "" : "none";
+          }
+        };
+
         try {
           const idToken = await user.getIdToken();
           const candidates = ["/api"];
@@ -1709,20 +1728,62 @@
             candidates.push("http://127.0.0.1:3001/api");
           }
 
-          let wallet = null;
-          for (const base of [...new Set(candidates)]) {
-            try {
-              const res = await fetch(`${base}/wallet/${user.uid}`, {
-                headers: { Authorization: `Bearer ${idToken}` },
-              });
-              if (res.ok) {
-                const data = await res.json();
-                wallet = data.wallet;
-                break;
+          const apiBases = [...new Set(candidates)];
+          const fetchWallet = async () => {
+            for (const base of apiBases) {
+              try {
+                const res = await fetch(`${base}/wallet/${user.uid}?ensure=1`, {
+                  headers: { Authorization: `Bearer ${idToken}` },
+                });
+                if (res.ok) {
+                  const data = await res.json();
+                  if (data.wallet?.smartAccountAddress) return data.wallet;
+                }
+                if (res.status !== 404) {
+                  const errData = await res.json().catch(() => ({}));
+                  throw new Error(errData.error || `HTTP ${res.status}`);
+                }
+              } catch (err) {
+                if (base === apiBases[apiBases.length - 1]) throw err;
               }
-            } catch {
-              continue;
             }
+            return null;
+          };
+
+          const createWallet = async () => {
+            for (const base of apiBases) {
+              try {
+                const res = await fetch(`${base}/wallet/create`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${idToken}`,
+                  },
+                  body: JSON.stringify({ email: user.email || "" }),
+                });
+                if (!res.ok) {
+                  const errData = await res.json().catch(() => ({}));
+                  throw new Error(errData.error || `HTTP ${res.status}`);
+                }
+
+                const data = await res.json();
+                if (data.wallet?.smartAccountAddress) return data.wallet;
+              } catch (err) {
+                if (base === apiBases[apiBases.length - 1]) throw err;
+              }
+            }
+            return null;
+          };
+
+          let wallet = await fetchWallet();
+
+          if (!wallet || !wallet.smartAccountAddress) {
+            container.innerHTML = `
+              <div style="color: var(--text-3); font-size: 13px;">
+                Creating Polygon wallet...
+              </div>`;
+            setProfileWalletState("Creating wallet...", "var(--text-3)");
+            wallet = await createWallet();
           }
 
           if (!wallet || !wallet.smartAccountAddress) {
@@ -1730,10 +1791,7 @@
               <div style="color: var(--text-3); font-size: 13px;">
                 ⏳ Wallet not yet created. It will be auto-created on next sign-in.
               </div>`;
-            if (profWalletInput) {
-              profWalletInput.value = "Not yet created";
-              profWalletInput.style.color = "var(--text-3)";
-            }
+            setProfileWalletState("Not yet created", "var(--text-3)");
             return;
           }
 
@@ -1742,15 +1800,7 @@
           const explorerUrl = `https://polygonscan.com/address/${addr}`;
 
           // Populate the profile form wallet field
-          if (profWalletInput) {
-            profWalletInput.value = addr;
-            profWalletInput.style.color = "#a78bfa";
-          }
-          if (profCopyBtn) profCopyBtn.style.display = "";
-          if (profViewBtn) {
-            profViewBtn.href = explorerUrl;
-            profViewBtn.style.display = "";
-          }
+          setProfileWalletState(addr, "#a78bfa", explorerUrl);
 
           // Populate the wallet card
           container.innerHTML = `
@@ -1766,14 +1816,23 @@
             </div>`;
         } catch (err) {
           console.warn("[Dashboard] Wallet load failed:", err);
+          const message = String(err?.message || "");
+          const fallbackText =
+            message.includes(
+              "Blockchain wallet service is not configured yet",
+            ) || message.includes("ALCHEMY_API_KEY")
+              ? "Wallet service is not configured yet."
+              : "Wallet is not available for this account yet.";
           container.innerHTML = `
             <div style="color: var(--text-3); font-size: 13px;">
-              Could not load wallet info.
+              ${fallbackText}
             </div>`;
-          if (profWalletInput) {
-            profWalletInput.value = "Could not load";
-            profWalletInput.style.color = "var(--text-3)";
-          }
+          setProfileWalletState(
+            fallbackText === "Wallet service is not configured yet."
+              ? "Service unavailable"
+              : "Not yet created",
+            "var(--text-3)",
+          );
         }
       }
     </script>

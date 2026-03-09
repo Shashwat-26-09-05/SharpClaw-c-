@@ -13,6 +13,7 @@ function createTelegramConnector(runtime) {
   );
   const chatAssignments = new Map();
   let gatewayUsername = "";
+  let gatewayStartPromise = null;
 
   for (const connection of runtime.listConnections("telegram")) {
     const chatIds = Array.isArray(connection.metadata?.linkedChatIds)
@@ -250,19 +251,28 @@ function createTelegramConnector(runtime) {
       return { ok: true, username: gatewayUsername };
     }
 
-    const result = await Telegram.startTelegramGatewayBot(
-      TELEGRAM_GATEWAY_ID,
-      sharedGatewayToken,
-      handleGatewayEvent,
-    );
-    if (!result?.success) {
-      return {
-        ok: false,
-        error: "Telegram gateway could not start right now.",
-      };
+    if (!gatewayStartPromise) {
+      gatewayStartPromise = (async () => {
+        const result = await Telegram.startTelegramGatewayBot(
+          TELEGRAM_GATEWAY_ID,
+          sharedGatewayToken,
+          handleGatewayEvent,
+        );
+        if (!result?.success) {
+          return {
+            ok: false,
+            error:
+              result?.error || "Telegram gateway could not start right now.",
+          };
+        }
+        gatewayUsername = safeText(result.username);
+        return { ok: true, username: gatewayUsername };
+      })().finally(() => {
+        gatewayStartPromise = null;
+      });
     }
-    gatewayUsername = safeText(result.username);
-    return { ok: true, username: gatewayUsername };
+
+    return gatewayStartPromise;
   }
 
   return {

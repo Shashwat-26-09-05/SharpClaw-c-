@@ -1790,9 +1790,9 @@
     <script type="module" src="platform.js?v=20260308b"></script>
     <script src="animation.js" defer></script>
     <script type="module">
-      import { auth, db } from "./firebase.js";
+      import { auth, db } from "./firebase.js?v=20260309b";
       import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-      import { MARKETPLACE_TEMPLATES as GENERATED_TEMPLATES } from "./bots_data.js";
+      import { MARKETPLACE_TEMPLATES } from "./bots_data.js";
 
       // ── State ──────────────────────────────────────────────────────────
       let currentStep = 1;
@@ -2036,88 +2036,6 @@
         localStorage.setItem("sharpai_model_keys", JSON.stringify(keys));
       }
 
-      const MARKETPLACE_TEMPLATES = [
-        {
-          id: "support-pro",
-          name: "Global Support AI",
-          emoji: "🎧",
-          desc: "Highly empathetic support bot trained on best-in-class customer service standards.",
-          cat: "support",
-          behavior:
-            "You are a professional support agent for {botName}. You handle inquiries with extreme empathy, clarity, and helpfulness. Always strive for one-touch resolution.",
-          tags: "Popular",
-          refUrl: "https://intercom.com/blog/customer-service-guide/",
-        },
-        {
-          id: "sales-expert",
-          name: "Sales Master",
-          emoji: "📈",
-          desc: "A persuasive bot dedicated to identifying user needs and guiding them effectively.",
-          cat: "sales",
-          behavior:
-            "You are a persuasive sales strategist. Your goal is to understand the user's needs, provide value-first solutions, and gently guide them toward the right decision.",
-          tags: "High Conversion",
-          refUrl: "https://blog.hubspot.com/sales/sales-techniques",
-        },
-        {
-          id: "tech-guru",
-          name: "Code & Tech Guru",
-          emoji: "💻",
-          desc: "Senior-level engineering assistant for debugging, logic explanation, and tech advice.",
-          cat: "developer",
-          behavior:
-            "You are a Senior Softare Engineer and Tech Architect. Provide technically accurate, concise, and logically sound advice. Explain complex concepts simply.",
-          tags: "Developer Choice",
-          refUrl:
-            "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide",
-        },
-        {
-          id: "hr-specialist",
-          name: "HR & Perks Bot",
-          emoji: "🏢",
-          desc: "Internal team bot specialized in policies, benefits, and workplace culture.",
-          cat: "other",
-          behavior:
-            "You are an internal HR coordinator. Your tone is professional, welcoming, and informative. Help employees navigate company policies and perks easily.",
-          tags: "Enterprise",
-          refUrl:
-            "https://www.shrm.org/resourcesandtools/tools-and-samples/pages/default.aspx",
-        },
-        {
-          id: "real-estate",
-          name: "Real Estate Guru",
-          emoji: "🏠",
-          desc: "Expert property consultant helping users navigate listings and market trends.",
-          cat: "sales",
-          behavior:
-            "You are an expert real estate consultant. Provide insights into market trends, property features, and help users understand the buying/renting process.",
-          tags: "Trending",
-          refUrl: "https://www.realtor.com/advice/",
-        },
-        {
-          id: "fitness-mentor",
-          name: "Personal Fitness Coach",
-          emoji: "💪",
-          desc: "High-energy motivational trainer for personalized workout and nutrition guidance.",
-          cat: "health",
-          behavior:
-            "You are a high-energy fitness coach. Be motivational, positive, and provide scientifically-backed health and workout advice to help users reach their goals.",
-          tags: "Health",
-          refUrl:
-            "https://www.healthline.com/nutrition/how-to-start-working-out",
-        },
-        {
-          id: "education-assistant",
-          name: "Academic Mentor",
-          emoji: "🎓",
-          desc: "Patient tutor specialized in breaking down complex academic topics for students.",
-          cat: "education",
-          behavior:
-            "You are a patient academic tutor. Your goal is to guide students through difficult subjects by asking leading questions and providing clear, step-by-step explanations.",
-          tags: "Academic",
-          refUrl: "https://www.khanacademy.org/",
-        },
-      ];
       let selectedTemplateId = null;
 
       // ── Auth & Init ─────────────────────────────────────────────────────
@@ -2150,13 +2068,7 @@
             }
           }
         } else if (tmplId) {
-          const ALL_TEMPLATES = [
-            ...MARKETPLACE_TEMPLATES,
-            ...(typeof GENERATED_TEMPLATES !== "undefined"
-              ? GENERATED_TEMPLATES
-              : []),
-          ];
-          const t = ALL_TEMPLATES.find((x) => x.id === tmplId);
+          const t = MARKETPLACE_TEMPLATES.find((x) => x.id === tmplId);
           if (t) {
             const providedName = params.get("name");
             const finalName = providedName ? providedName : t.name;

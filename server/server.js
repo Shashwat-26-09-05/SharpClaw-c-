@@ -213,6 +213,9 @@ const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
 const ADMIN_SESSION_TTL_MS =
   Number(process.env.ADMIN_SESSION_TTL_MS) || 12 * 60 * 60 * 1000;
 const DISABLE_FILE_PERSISTENCE = process.env.NODE_ENV === "test";
+const FIRESTORE_DATABASE_ID =
+  String(process.env.FIREBASE_FIRESTORE_DATABASE_ID || "").trim() ||
+  "(default)";
 const FIRESTORE_USAGE_COLLECTION =
   process.env.FIRESTORE_USAGE_COLLECTION || "usageUsers";
 const FIRESTORE_WEBCHAT_CONFIGS_COLLECTION =
@@ -361,6 +364,9 @@ function initUsageFirestore() {
 
   try {
     firestoreAdmin = require("firebase-admin");
+    const {
+      getFirestore: getAdminFirestore,
+    } = require("firebase-admin/firestore");
     const serviceAccount = parseServiceAccountFromEnv();
     const initOptions = {};
 
@@ -378,11 +384,16 @@ function initUsageFirestore() {
       return;
     }
 
-    if (!firestoreAdmin.apps.length) {
-      firestoreAdmin.initializeApp(initOptions);
-    }
-    firestoreDb = firestoreAdmin.firestore();
-    console.log("[Usage/Firestore] Firestore usage store enabled");
+    const adminApp = firestoreAdmin.apps.length
+      ? firestoreAdmin.app()
+      : firestoreAdmin.initializeApp(initOptions);
+    firestoreDb =
+      FIRESTORE_DATABASE_ID === "(default)"
+        ? getAdminFirestore(adminApp)
+        : getAdminFirestore(adminApp, FIRESTORE_DATABASE_ID);
+    console.log(
+      `[Usage/Firestore] Firestore usage store enabled (database: ${FIRESTORE_DATABASE_ID})`,
+    );
   } catch (err) {
     console.warn(
       "[Usage/Firestore] Failed to initialize firebase-admin:",
@@ -1399,6 +1410,7 @@ app.get("/api/config/firebase", (req, res) => {
     messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
     appId: process.env.FIREBASE_APP_ID,
     measurementId: process.env.FIREBASE_MEASUREMENT_ID,
+    firestoreDatabaseId: FIRESTORE_DATABASE_ID,
   };
 
   const missing = Object.entries(firebaseConfig)
@@ -4410,6 +4422,65 @@ async function verifyFirebaseToken(req) {
   }
 }
 
+async function readStoredWallet(userId) {
+  if (!firestoreDb) {
+    throw new Error("Database not available");
+  }
+
+  const userDoc = await firestoreDb.collection("users").doc(userId).get();
+  return {
+    exists: userDoc.exists,
+    data: userDoc.data() || {},
+    wallet: userDoc.data()?.wallet || null,
+  };
+}
+
+async function persistWallet(userId, email, walletInfo) {
+  if (!firestoreDb) {
+    throw new Error("Database not available");
+  }
+
+  await firestoreDb
+    .collection("users")
+    .doc(userId)
+    .set(
+      {
+        email: email || "",
+        wallet: {
+          smartAccountAddress: walletInfo.smartAccountAddress,
+          ownerAddress: walletInfo.ownerAddress,
+          chain: walletInfo.chain,
+          chainId: walletInfo.chainId,
+          type: walletInfo.type,
+          standard: walletInfo.standard,
+          createdAt: Date.now(),
+        },
+      },
+      { merge: true },
+    );
+
+  console.log(
+    `[Wallet] Saved wallet for user ${userId} (email: ${email}) to Firestore.`,
+  );
+}
+
+async function ensureWalletForUser(userId, email = "") {
+  const stored = await readStoredWallet(userId);
+  if (stored.wallet?.smartAccountAddress) {
+    console.log(
+      `[Wallet] User ${userId} already has wallet, returning existing.`,
+    );
+    return { wallet: stored.wallet, existing: true };
+  }
+
+  const walletInfo = await createSmartWallet(
+    userId,
+    email || stored.data?.email || "",
+  );
+  await persistWallet(userId, email || stored.data?.email || "", walletInfo);
+  return { wallet: walletInfo, existing: false };
+}
+
 /**
  * POST /api/wallet/create
  * Body: { userId, email? }
@@ -4426,51 +4497,8 @@ app.post("/api/wallet/create", async (req, res) => {
 
     const userId = decoded.uid;
     const email = decoded.email || req.body.email || "";
-
-    // Check if wallet already exists in Firestore
-    if (firestoreDb) {
-      const userDoc = await firestoreDb.collection("users").doc(userId).get();
-      if (userDoc.exists && userDoc.data()?.wallet?.smartAccountAddress) {
-        console.log(
-          `[Wallet] User ${userId} already has wallet, returning existing.`,
-        );
-        return res.json({
-          success: true,
-          wallet: userDoc.data().wallet,
-          existing: true,
-        });
-      }
-    }
-
-    // Create the smart wallet via Alchemy Account Kit
-    const walletInfo = await createSmartWallet(userId, email);
-
-    // Persist wallet info + email to Firestore
-    if (firestoreDb) {
-      await firestoreDb
-        .collection("users")
-        .doc(userId)
-        .set(
-          {
-            email: email || "",
-            wallet: {
-              smartAccountAddress: walletInfo.smartAccountAddress,
-              ownerAddress: walletInfo.ownerAddress,
-              chain: walletInfo.chain,
-              chainId: walletInfo.chainId,
-              type: walletInfo.type,
-              standard: walletInfo.standard,
-              createdAt: Date.now(),
-            },
-          },
-          { merge: true },
-        );
-      console.log(
-        `[Wallet] Saved wallet for user ${userId} (email: ${email}) to Firestore.`,
-      );
-    }
-
-    res.json({ success: true, wallet: walletInfo, existing: false });
+    const result = await ensureWalletForUser(userId, email);
+    res.json({ success: true, ...result });
   } catch (err) {
     console.error("[Wallet] Creation failed:", err);
 
@@ -4492,6 +4520,7 @@ app.post("/api/wallet/create", async (req, res) => {
 /**
  * GET /api/wallet/:userId
  * Returns the wallet info for a user from Firestore.
+ * Query: ?ensure=1 will create and persist a wallet when missing.
  */
 app.get("/api/wallet/:userId", async (req, res) => {
   try {
@@ -4510,14 +4539,26 @@ app.get("/api/wallet/:userId", async (req, res) => {
       return res.status(503).json({ error: "Database not available" });
     }
 
-    const userDoc = await firestoreDb.collection("users").doc(userId).get();
-    if (!userDoc.exists || !userDoc.data()?.wallet) {
+    const ensure = String(req.query.ensure || "").trim() === "1";
+    if (ensure) {
+      const result = await ensureWalletForUser(userId, decoded.email || "");
+      return res.json({ success: true, ...result });
+    }
+
+    const stored = await readStoredWallet(userId);
+    if (!stored.wallet?.smartAccountAddress) {
       return res.status(404).json({ error: "Wallet not found" });
     }
 
-    res.json({ success: true, wallet: userDoc.data().wallet });
+    res.json({ success: true, wallet: stored.wallet });
   } catch (err) {
     console.error("[Wallet] Retrieval failed:", err);
+    if (err.message?.includes("ALCHEMY_API_KEY")) {
+      return res.status(503).json({
+        error: "Blockchain wallet service is not configured yet.",
+        details: err.message,
+      });
+    }
     res
       .status(500)
       .json({ error: "Failed to retrieve wallet", details: err.message });

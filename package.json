@@ -6,9 +6,9 @@
   "scripts": {
     "ensure-deps": "node -e \"const fs=require('fs'); const cp=require('child_process'); if(!fs.existsSync('node_modules/dotenv')){ console.log('Missing dependencies detected. Running npm install...'); cp.execSync('npm install',{stdio:'inherit'});} else { console.log('Dependencies are installed.'); }\"",
     "preserver": "npm run ensure-deps",
-    "server": "cd server && node server.js",
+    "server": "node server/server.js",
     "start": "npm run server",
-    "lint": "eslint",
+    "lint": "eslint .",
     "test": "jest",
     "format": "prettier \"**/*.{html,js,css,jsx,ts,tsx,json,md}\" --write"
   },
@@ -38,9 +38,7 @@
     "whatsapp-web.js": "^1.34.6"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "eslint": "^10.0.2",
-    "http-server": "^14.1.1",
     "jest": "^30.2.0",
     "supertest": "^7.2.2"
   }

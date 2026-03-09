@@ -35,6 +35,8 @@ In short, this project is an AI bot platform that combines bot configuration, mo
 - `POST /api/chat`: streaming chat endpoint
 - `POST /api/image`: image generation with provider fallback
 - `POST /api/wallet/verify`: Solana signature verification
+- `POST /api/wallet/create`: create authenticated user's Polygon smart wallet
+- `GET /api/wallet/:userId`: fetch authenticated user's wallet from Firestore
 - `/api/bots*`: bot CRUD and channel connect endpoints
 - `POST /api/bots/:id/channels/social-relay`: relay incoming Telegram post text/image to Telegram and WhatsApp groups
 - `POST /api/bots/:id/channels/crypto-balance-reporter`: send BitMart/Coinstore balances daily to Telegram
@@ -164,6 +166,15 @@ FIREBASE_APP_ID=1:1234567890:web:abcdef123456
 FIREBASE_MEASUREMENT_ID=G-XXXXXXXXXX
 ```
 
+Optional named Firestore database:
+
+```env
+FIREBASE_FIRESTORE_DATABASE_ID=sharpclaw
+```
+
+Leave this unset to keep using the default Firestore database. This setting is for
+Cloud Firestore only. It does not change `FIREBASE_DATABASE_URL`.
+
 ### Firestore Server Credentials (Required for `/api/usage*` from Firestore)
 
 Usage APIs now fetch from Firestore on the backend. Configure one of these:
@@ -198,6 +209,7 @@ FIREBASE_PROJECT_ID=your-project-id
 Optional runtime flags:
 
 ```env
+FIREBASE_FIRESTORE_DATABASE_ID=sharpclaw
 FIRESTORE_USAGE_COLLECTION=usageUsers
 ENABLE_USAGE_FIRESTORE=true
 ```
@@ -251,6 +263,15 @@ npm start
 - `http://localhost:3001/sharp-token`
 
 1. In Firestore Console, confirm collection `faqs` is created with documents like `sharp_faq_01`.
+
+If you created a named Firestore database such as `sharpclaw`, set:
+
+```env
+FIREBASE_FIRESTORE_DATABASE_ID=sharpclaw
+```
+
+Then restart the server so both the frontend SDK and backend admin SDK connect to
+that database instead of `(default)`.
 
 ### Firestore Security Rules (Copy/Paste for Deployment)
 
@@ -332,6 +353,41 @@ PORT=3001
 
 If `3001` is occupied, set another free port (for example `3002`).
 
+### Telegram Bot Tokens
+
+Sharp AI uses Telegram long polling (`getUpdates`) for Telegram bots and the shared Telegram gateway flow.
+
+Supported env names for the shared gateway token:
+
+```env
+TELEGRAM_CONNECTOR_BOT_TOKEN=123456:ABC...
+```
+
+or
+
+```env
+SHARP_TELEGRAM_BOT_TOKEN=123456:ABC...
+```
+
+or
+
+```env
+TELEGRAM_GATEWAY_BOT_TOKEN=123456:ABC...
+```
+
+Important constraint:
+
+- A Telegram bot token can only be polled by one running environment at a time.
+- Do not use the same Telegram bot token in both localhost and production.
+- If production is already using a token, local development must use a different Telegram bot token.
+- The same rule applies to bot tokens entered through the UI for direct Telegram bot connections.
+
+If you reuse the same token across environments, Telegram will return:
+
+```txt
+409 Conflict: terminated by other getUpdates request
+```
+
 ### ADMIN_PASSWORD (Optional)
 
 Default admin login password is `admin123`. You can override it at boot:
@@ -388,6 +444,21 @@ npm start
 - `http://localhost:3001/api/config/firebase`
 
 If any Firebase env key is missing, `/api/config/firebase` returns `503` with missing key names.
+
+## Wallet API Authentication
+
+The wallet endpoints do not use cookie sessions. They require a Firebase ID token in the `Authorization` header.
+
+- `POST /api/wallet/create` requires `Authorization: Bearer <firebase-id-token>`
+- `GET /api/wallet/:userId` requires `Authorization: Bearer <firebase-id-token>`
+- `GET /api/wallet/:userId` only allows a user to fetch their own wallet
+- Opening `http://127.0.0.1:3001/api/wallet/<uid>` directly in the browser address bar will return `{"error":"Authentication required"}` because no bearer token is sent
+- `POST /api/wallet/verify` is separate and does not use Firebase auth; it verifies a signed Solana message payload
+
+Local dev note:
+
+- Google Analytics requests such as `https://www.google-analytics.com/g/collect...` may be blocked by browser tracking protection, extensions, or privacy settings
+- That block does not affect app auth, wallet creation, or bot APIs
 
 ---
 
