@@ -45,6 +45,9 @@ const nacl = require("tweetnacl");
 const bs58 = require("bs58");
 const WhatsApp = require("../whatsapp-handler");
 const telegramHandler = require("../telegram-handler");
+const {
+  backfillExistingPolygonWalletTokenBonus,
+} = require("../testsharp-rewards");
 const { app, resolveModel, MODEL_ROUTES } = require("../server");
 
 function uniqEmail(prefix = "user") {
@@ -82,13 +85,23 @@ function withTemporaryEnv(overrides, fn) {
     }
   }
 
-  try {
-    return fn();
-  } finally {
+  const restore = () => {
     for (const [key] of Object.entries(overrides)) {
       if (previous[key] === undefined) delete process.env[key];
       else process.env[key] = previous[key];
     }
+  };
+
+  try {
+    const result = fn();
+    if (result && typeof result.then === "function") {
+      return result.finally(restore);
+    }
+    restore();
+    return result;
+  } catch (error) {
+    restore();
+    throw error;
   }
 }
 
@@ -118,42 +131,110 @@ function loadIsolatedServerWithoutProviders() {
   });
 }
 
-function createFirestoreAdminMock(initialDocs = []) {
-  const docs = new Map();
-  for (const item of initialDocs) {
-    if (item && item.userId) docs.set(item.userId, { ...item });
+function createFirestoreAdminMock(options = {}) {
+  const normalized = Array.isArray(options)
+    ? { initialUsageDocs: options }
+    : options || {};
+  const collections = new Map();
+  const decodedTokens = new Map(Object.entries(normalized.decodedTokens || {}));
+
+  function ensureCollection(name) {
+    const key = String(name || "");
+    if (!collections.has(key)) collections.set(key, new Map());
+    return collections.get(key);
   }
 
-  const makeSnapshot = (items) => ({
-    forEach: (cb) => {
-      items.forEach((it) => cb({ data: () => ({ ...it }) }));
-    },
-  });
+  function seedCollection(name, items = []) {
+    const col = ensureCollection(name);
+    for (const item of items) {
+      const id = item?.id || item?.docId || item?.userId;
+      if (!id) continue;
+      col.set(id, { ...item });
+    }
+  }
 
-  const collection = {
-    orderBy: jest.fn(() => ({
-      limit: jest.fn((n) => ({
-        get: jest.fn(async () =>
-          makeSnapshot([...docs.values()].slice(0, Number(n) || 0)),
-        ),
-      })),
-    })),
-    get: jest.fn(async () => makeSnapshot([...docs.values()])),
-    doc: jest.fn((id) => ({
+  seedCollection("usageUsers", normalized.initialUsageDocs || []);
+  for (const [name, items] of Object.entries(
+    normalized.initialCollections || {},
+  )) {
+    seedCollection(name, items);
+  }
+
+  function makeSnapshot(items) {
+    return {
+      forEach: (cb) => {
+        items.forEach(({ id, data }) =>
+          cb({
+            id,
+            data: () => ({ ...data }),
+          }),
+        );
+      },
+    };
+  }
+
+  function makeDocRef(collectionName, id) {
+    const col = ensureCollection(collectionName);
+    return {
+      id,
       set: jest.fn(async (value, opts = {}) => {
-        const current = docs.get(id) || { userId: id };
-        docs.set(id, opts.merge ? { ...current, ...value } : { ...value });
+        const current = col.get(id) || {};
+        col.set(id, opts.merge ? { ...current, ...value } : { ...value });
       }),
       get: jest.fn(async () => ({
-        exists: docs.has(id),
-        data: () => ({ ...docs.get(id) }),
+        id,
+        exists: col.has(id),
+        data: () => ({ ...(col.get(id) || {}) }),
       })),
-    })),
+    };
+  }
+
+  const firestore = {
+    collection: jest.fn((name) => {
+      const collectionName = String(name || "");
+      const getItems = () =>
+        [...ensureCollection(collectionName).entries()].map(([id, data]) => ({
+          id,
+          data: { ...data },
+        }));
+
+      return {
+        orderBy: jest.fn(() => ({
+          limit: jest.fn((n) => ({
+            get: jest.fn(async () =>
+              makeSnapshot(getItems().slice(0, Number(n) || 0)),
+            ),
+          })),
+        })),
+        get: jest.fn(async () => makeSnapshot(getItems())),
+        doc: jest.fn((id) => makeDocRef(collectionName, id)),
+      };
+    }),
+    runTransaction: jest.fn(async (handler) => {
+      const pending = [];
+      const tx = {
+        get: jest.fn(async (docRef) => docRef.get()),
+        set: jest.fn((docRef, value, opts = {}) => {
+          pending.push(() => docRef.set(value, opts));
+        }),
+      };
+
+      const result = await handler(tx);
+      for (const write of pending) {
+        await write();
+      }
+      return result;
+    }),
   };
 
-  const firestore = { collection: jest.fn(() => collection) };
   const appRef = { name: "test-admin-app" };
   const getFirestoreMock = jest.fn(() => firestore);
+  const authApi = {
+    verifyIdToken: jest.fn(async (token) => {
+      if (!decodedTokens.has(token)) throw new Error("Invalid Firebase token");
+      return decodedTokens.get(token);
+    }),
+  };
   const adminMock = {
     apps: [],
     credential: {
@@ -162,6 +243,7 @@ function createFirestoreAdminMock(initialDocs = []) {
     },
     initializeApp: jest.fn(() => appRef),
     app: jest.fn(() => appRef),
+    auth: jest.fn(() => authApi),
     firestore: jest.fn(() => firestore),
   };
 
@@ -171,22 +253,41 @@ function createFirestoreAdminMock(initialDocs = []) {
       getFirestore: getFirestoreMock,
     },
     getFirestoreMock,
+    authApi,
+    getDocData: (collectionName, id) => {
+      const col = ensureCollection(collectionName);
+      return col.has(id) ? { ...col.get(id) } : null;
+    },
   };
 }
 
 function loadIsolatedServerWithFirestore({
   rawServiceAccountEnv,
   initialUsageDocs = [],
+  initialCollections = {},
   firestoreDatabaseId,
+  decodedTokens = {},
+  alchemyWalletMock,
+  envOverrides = {},
 }) {
-  const { adminMock, firestoreModuleMock, getFirestoreMock } =
-    createFirestoreAdminMock(initialUsageDocs);
+  const {
+    adminMock,
+    firestoreModuleMock,
+    getFirestoreMock,
+    authApi,
+    getDocData,
+  } = createFirestoreAdminMock({
+    initialUsageDocs,
+    initialCollections,
+    decodedTokens,
+  });
   const env = {
     GOOGLE_SERVICE_ACCOUNT_JSON: rawServiceAccountEnv,
     ENABLE_USAGE_FIRESTORE: "true",
     ENABLE_USAGE_FIRESTORE_IN_TEST: "true",
     FIRESTORE_USAGE_COLLECTION: "usageUsers",
     FIREBASE_FIRESTORE_DATABASE_ID: firestoreDatabaseId,
+    ...envOverrides,
   };
 
   const isolatedServer = withTemporaryEnv(env, () => {
@@ -195,12 +296,21 @@ function loadIsolatedServerWithFirestore({
       jest.doMock("dotenv", () => ({ config: jest.fn() }));
       jest.doMock("firebase-admin", () => adminMock);
       jest.doMock("firebase-admin/firestore", () => firestoreModuleMock);
+      if (alchemyWalletMock) {
+        jest.doMock("../alchemy-wallet", () => alchemyWalletMock);
+      }
       mod = require("../server");
     });
     return mod;
   });
 
-  return { ...isolatedServer, adminMock, getFirestoreMock };
+  return {
+    ...isolatedServer,
+    adminMock,
+    getFirestoreMock,
+    authApi,
+    getDocData,
+  };
 }
 
 function seedDefaultChannelMocks() {
@@ -251,7 +361,7 @@ function seedDefaultChannelMocks() {
   telegramHandler.listTelegramChats.mockReturnValue([]);
 }
 
-describe("Sharp AI API", () => {
+describe("SharpClaw API", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     seedDefaultChannelMocks();
@@ -1389,6 +1499,168 @@ describe("Sharp AI API", () => {
         adminMock.initializeApp.mock.results[0].value,
         "sharpclaw",
       );
+    });
+  });
+
+  describe("Wallet Polygon Token Rewards", () => {
+    test("POST /api/wallet/create grants the configured Polygon token once", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+      const createSmartWallet = jest.fn(async () => ({
+        smartAccountAddress: "0x1234567890abcdef1234567890abcdef12345678",
+        ownerAddress: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+        chain: "polygon",
+        chainId: 137,
+        type: "LightAccount",
+        standard: "ERC-4337",
+      }));
+      const firebaseToken = "firebase-wallet-token";
+      const userId = "wallet_user_1";
+      const rewardEnv = {
+        POLYGON_REWARD_TOKEN_SYMBOL: "USDC",
+        POLYGON_REWARD_TOKEN_AMOUNT: "25",
+        POLYGON_REWARD_TOKEN_CONTRACT_ADDRESS:
+          "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+        POLYGON_REWARD_TOKEN_DECIMALS: "6",
+        POLYGON_REWARD_CHAIN: "polygon",
+        POLYGON_REWARD_CHAIN_ID: "137",
+      };
+
+      const { app: isolatedApp, getDocData } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        initialCollections: {
+          users: [
+            {
+              id: userId,
+              email: "wallet@example.com",
+            },
+          ],
+        },
+        decodedTokens: {
+          [firebaseToken]: {
+            uid: userId,
+            email: "wallet@example.com",
+          },
+        },
+        alchemyWalletMock: {
+          createSmartWallet,
+        },
+        envOverrides: rewardEnv,
+      });
+
+      await withTemporaryEnv(rewardEnv, async () => {
+        const first = await request(isolatedApp)
+          .post("/api/wallet/create")
+          .set("Authorization", `Bearer ${firebaseToken}`)
+          .send({});
+
+        expect(first.statusCode).toBe(200);
+        expect(first.body.existing).toBe(false);
+        expect(first.body.wallet.smartAccountAddress).toBeTruthy();
+        expect(first.body.reward.granted).toBe(true);
+        expect(first.body.reward.amount).toBe(25);
+        expect(first.body.reward.token).toBe("USDC");
+        expect(first.body.reward.contractAddress).toBe(
+          "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+        );
+        expect(first.body.reward.decimals).toBe(6);
+
+        const storedAfterFirst = getDocData("users", userId);
+        expect(storedAfterFirst.tokenBalances.USDC).toBe(25);
+        expect(
+          storedAfterFirst.tokenGrants.polygon_usdc_wallet_signup_bonus_v1
+            .amount,
+        ).toBe(25);
+
+        const second = await request(isolatedApp)
+          .post("/api/wallet/create")
+          .set("Authorization", `Bearer ${firebaseToken}`)
+          .send({});
+
+        expect(second.statusCode).toBe(200);
+        expect(second.body.existing).toBe(true);
+        expect(second.body.reward.granted).toBe(false);
+        expect(second.body.reward.alreadyGranted).toBe(true);
+        expect(getDocData("users", userId).tokenBalances.USDC).toBe(25);
+        expect(createSmartWallet).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    test("backfill grants the configured Polygon token without double-crediting", async () => {
+      const { adminMock, getDocData } = createFirestoreAdminMock({
+        initialCollections: {
+          users: [
+            {
+              id: "wallet_bonus_new",
+              email: "new@example.com",
+              wallet: {
+                smartAccountAddress:
+                  "0x1111111111111111111111111111111111111111",
+                chain: "polygon",
+              },
+            },
+            {
+              id: "wallet_bonus_existing",
+              email: "existing@example.com",
+              wallet: {
+                smartAccountAddress:
+                  "0x2222222222222222222222222222222222222222",
+                chain: "polygon",
+              },
+              tokenBalances: {
+                MYTOKEN: 50,
+              },
+              tokenGrants: {
+                polygon_mytoken_wallet_signup_bonus_v1: {
+                  token: "MYTOKEN",
+                  amount: 50,
+                  grantedAt: 123,
+                },
+              },
+            },
+            {
+              id: "wallet_bonus_none",
+              email: "none@example.com",
+            },
+          ],
+        },
+      });
+
+      const summary = await withTemporaryEnv(
+        {
+          POLYGON_REWARD_TOKEN_SYMBOL: "MYTOKEN",
+          POLYGON_REWARD_TOKEN_AMOUNT: "50",
+          POLYGON_REWARD_CHAIN: "polygon",
+          POLYGON_REWARD_CHAIN_ID: "137",
+        },
+        () =>
+          backfillExistingPolygonWalletTokenBonus({
+            firestoreDb: adminMock.firestore(),
+          }),
+      );
+
+      expect(summary.scanned).toBe(3);
+      expect(summary.eligible).toBe(2);
+      expect(summary.granted).toBe(1);
+      expect(summary.alreadyGranted).toBe(1);
+      expect(summary.skippedNoWallet).toBe(1);
+      expect(summary.failed).toBe(0);
+      expect(summary.token).toBe("MYTOKEN");
+      expect(
+        getDocData("users", "wallet_bonus_new").tokenBalances.MYTOKEN,
+      ).toBe(50);
+      expect(
+        getDocData("users", "wallet_bonus_existing").tokenBalances.MYTOKEN,
+      ).toBe(50);
     });
   });
 

@@ -100,7 +100,7 @@ describe("whatsapp-handler unit tests", () => {
     expect(whatsappHandler.getWAStatus().status).toBe("connected");
     expect(client.sendMessage).toHaveBeenCalledWith(
       "15550000000@c.us",
-      expect.stringContaining("Sharp AI Bot is online"),
+      expect.stringContaining("SharpClaw Bot is online"),
     );
   });
 

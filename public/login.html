@@ -1,33 +1,25 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="icon" type="image/png" href="logo.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Login — Sharp AI</title>
-    <meta
-      name="description"
-      content="Sign in or create your Sharp AI account."
-    />
+    <title>Login — SharpClaw</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-    />
-    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;700;800;900&display=swap"
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      media="print"
-      onload="this.media = 'all'"
     />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      />
-    </noscript>
-    <link rel="stylesheet" href="platform.css" />
+    <meta
+      name="description"
+      content="Sign in or create your SharpClaw account."
+    />
+
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <noscript> </noscript>
+    <link rel="stylesheet" href="platform.css?v=1773136035290" />
     <script src="seo.js" defer></script>
     <style>
       /* ── Auth page layout ── */
@@ -78,12 +70,9 @@
       .auth-logo-icon {
         width: 44px;
         height: 44px;
-        border-radius: 13px;
-        background: var(--grad);
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 6px 24px rgba(250, 204, 21, 0.3);
       }
 
       .user-avatar {
@@ -98,7 +87,7 @@
         font-weight: 700;
         color: #fff;
         flex-shrink: 0;
-        box-shadow: 0 0 15px rgba(250, 204, 21, 0.2);
+        box-shadow: 0 0 15px rgba(99, 102, 241, 0.2);
       }
 
       .auth-logo-text {
@@ -115,7 +104,7 @@
       /* ── Tab switcher ── */
       .auth-tabs {
         display: flex;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid var(--border);
         border-radius: 12px;
         padding: 4px;
@@ -139,7 +128,7 @@
       .auth-tab.active {
         background: var(--grad);
         color: #fff;
-        box-shadow: 0 4px 16px rgba(250, 204, 21, 0.2);
+        box-shadow: 0 4px 16px rgba(99, 102, 241, 0.2);
       }
 
       /* ── Heading ── */
@@ -181,7 +170,7 @@
 
       .auth-input {
         width: 100%;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid var(--border);
         border-radius: 10px;
         padding: 13px 16px;
@@ -202,8 +191,8 @@
 
       .auth-input:focus {
         border-color: var(--purple);
-        background: rgba(250, 204, 21, 0.05);
-        box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.1);
+        background: rgba(99, 102, 241, 0.05);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
       }
 
       /* ── Error / Success alerts ── */
@@ -223,9 +212,9 @@
       }
 
       .auth-alert.error {
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        color: #fca5a5;
+        background: rgba(99, 102, 241, 0.12);
+        border: 1px solid rgba(99, 102, 241, 0.3);
+        color: #a5b4fc;
       }
 
       .auth-alert.success {
@@ -246,7 +235,7 @@
         font-size: 16px;
         font-weight: 700;
         cursor: pointer;
-        box-shadow: 0 6px 24px rgba(250, 204, 21, 0.25);
+        box-shadow: 0 6px 24px rgba(99, 102, 241, 0.25);
         transition:
           transform 0.25s,
           box-shadow 0.25s,
@@ -259,7 +248,7 @@
 
       .auth-submit:hover:not(:disabled) {
         transform: translateY(-2px);
-        box-shadow: 0 10px 32px rgba(250, 204, 21, 0.4);
+        box-shadow: 0 10px 32px rgba(99, 102, 241, 0.4);
       }
 
       .auth-submit:disabled {
@@ -423,7 +412,7 @@
         padding: 8px 16px;
         border-radius: 20px;
         border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         color: var(--text-2);
         font-size: 13px;
         font-weight: 600;
@@ -495,24 +484,15 @@
       <div class="auth-card">
         <!-- Logo -->
         <div class="auth-logo">
-          <div class="auth-logo-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <polygon
-                points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"
-                fill="url(#authGrad)"
-                stroke="none"
-              />
-              <defs>
-                <linearGradient id="authGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#6366f1" />
-                  <stop offset="100%" stop-color="#8b5cf6" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
+          <img
+            class="auth-logo-icon"
+            src="logo.png"
+            alt="SharpClaw Logo"
+            style="background: none; box-shadow: none; border-radius: 0"
+          />
           <span class="auth-logo-text"
-            >Sharp<span class="auth-logo-accent"> AI</span></span
-          >
+            >SharpClaw<span class="auth-logo-accent"></span
+          ></span>
         </div>
 
         <!-- Tab switcher -->
@@ -528,7 +508,7 @@
         <!-- ── SIGN IN PANEL ── -->
         <div id="panelLogin" class="auth-panel">
           <h1 class="auth-heading">Welcome back</h1>
-          <p class="auth-sub">Sign in to your Sharp AI account</p>
+          <p class="auth-sub">Sign in to your SharpClaw account</p>
 
           <div class="social-login">
             <button class="google-btn" id="googleLoginBtn">
@@ -1100,7 +1080,7 @@
               "ℹ️",
             );
           }
-          showToast("Welcome to Sharp AI! 🚀", "success", "🎉");
+          showToast("Welcome to SharpClaw! 🚀", "success", "🎉");
           // Auto-create Polygon wallet (non-blocking)
           autoCreatePolygonWallet(cred.user);
           goAfterAuth(1500);
@@ -1144,7 +1124,7 @@
           const result = await signInWithPopup(auth, provider);
           await completeGoogleAuth(
             result.user,
-            "Welcome to Sharp AI! Ã°Å¸Å¡â‚¬",
+            "Welcome to SharpClaw! Ã°Å¸Å¡â‚¬",
           );
         } catch (err) {
           showToast(err.message.replace("Firebase: ", ""), "error", "âš ï¸");
@@ -1390,9 +1370,9 @@
         if (/[0-9]/.test(pw)) score++;
         if (/[^A-Za-z0-9]/.test(pw)) score++;
         const fill = document.getElementById("pwFill");
-        const colors = ["#ef4444", "#f59e0b", "#f59e0b", "#10b981", "#10b981"];
+        const colors = ["#6366f1", "#f59e0b", "#f59e0b", "#10b981", "#10b981"];
         fill.style.width = (score / 5) * 100 + "%";
-        fill.style.background = colors[Math.max(0, score - 1)] || "#ef4444";
+        fill.style.background = colors[Math.max(0, score - 1)] || "#6366f1";
       });
 
       // Tab click listeners

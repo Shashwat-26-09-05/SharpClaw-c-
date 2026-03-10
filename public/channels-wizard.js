@@ -39,7 +39,7 @@ const STATUS_COPY = {
   connecting: "We are waiting for the final authentication step.",
   connected: "Messages will flow into the universal inbox.",
   needs_attention:
-    "Sharp AI will keep retrying, but something needs your attention.",
+    "SharpClaw will keep retrying, but something needs your attention.",
   disconnected: "This channel has been disconnected.",
 };
 
@@ -149,7 +149,7 @@ function getTelegramBrandDetails(connection = {}) {
   ).trim();
   const gatewayLabel = metadata.gatewayUsername
     ? `@${String(metadata.gatewayUsername).trim()}`
-    : "the shared Sharp AI Telegram bot";
+    : "the shared SharpClaw Telegram bot";
   const introText = String(
     metadata.introText || `You're now chatting with ${brandName}.`,
   ).trim();
@@ -597,7 +597,7 @@ function renderWizardAction(channel, connection) {
               "Go to Settings and then Linked Devices.",
               "Tap Link a device, then choose Link with phone number instead.",
               "Enter the 8-character code shown below inside WhatsApp.",
-              "Wait a few seconds for Sharp AI to mark this channel as connected.",
+              "Wait a few seconds for SharpClaw to mark this channel as connected.",
             ]
           : [
               "Open WhatsApp on your phone.",
@@ -611,7 +611,7 @@ function renderWizardAction(channel, connection) {
           ? `
             <div class="note-banner" style="margin-top: 16px;">
               <strong>Important</strong><br />
-              Enter the code inside WhatsApp on your phone. Do not type it into Sharp AI.
+              Enter the code inside WhatsApp on your phone. Do not type it into SharpClaw.
             </div>
           `
           : ""

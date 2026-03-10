@@ -1,5 +1,5 @@
 /**
- * Sharp AI Platform — Backend Server
+ * SharpClaw Platform — Backend Server
  * Supports: OpenAI · Anthropic · Google Gemini · Groq (Llama 3)
  * Streaming: Server-Sent Events (SSE)
  */
@@ -1547,7 +1547,7 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   // System message
   const systemMsg =
     systemPrompt ||
-    `You are Sharp AI, a powerful and helpful AI assistant. Today's date is ${new Date().toDateString()}. Be concise, accurate, and professional. Use markdown formatting where appropriate.`;
+    `You are SharpClaw, a powerful and helpful AI assistant. Today's date is ${new Date().toDateString()}. Be concise, accurate, and professional. Use markdown formatting where appropriate.`;
 
   // Build message history for context (last 20 messages)
   const historyMessages = session.messages.slice(-20);
@@ -1813,7 +1813,7 @@ app.post("/api/whatsapp/connect", async (req, res) => {
   WhatsApp.initWhatsApp(async (message, sender) => {
     const bot = botId ? getBotById(botId) : null;
     const runtimeModel = bot?.model || "Llama 3";
-    const runtimePrompt = bot?.systemPrompt || "You are Sharp AI on WhatsApp.";
+    const runtimePrompt = bot?.systemPrompt || "You are SharpClaw on WhatsApp.";
     const sessionKey = `wa-${bot?.id || "global"}-${sender}`;
     const session = getSession(sessionKey);
     const inputText = String(message || "").trim();
@@ -1866,7 +1866,7 @@ async function getAIResponse(
   let route = resolveModel(modelName);
   if (!route) return "AI provider not available.";
 
-  const systemMsg = systemPrompt || "You are Sharp AI assistant.";
+  const systemMsg = systemPrompt || "You are SharpClaw assistant.";
   const historyMsgs = history.slice(-10);
 
   const completeWithRoute = async (currentRoute) => {
@@ -4405,6 +4405,7 @@ app.get("/api/usage/users/:userId", requireAdmin, async (req, res) => {
 // ── Polygon Wallet (Alchemy Account Abstraction) ──────────────────────────────
 
 const { createSmartWallet } = require("./alchemy-wallet");
+const { ensurePolygonWalletTokenBonus } = require("./testsharp-rewards");
 
 /**
  * Verify a Firebase ID token from the Authorization: Bearer <token> header.
@@ -4466,19 +4467,29 @@ async function persistWallet(userId, email, walletInfo) {
 
 async function ensureWalletForUser(userId, email = "") {
   const stored = await readStoredWallet(userId);
+  const walletEmail = email || stored.data?.email || "";
   if (stored.wallet?.smartAccountAddress) {
     console.log(
       `[Wallet] User ${userId} already has wallet, returning existing.`,
     );
-    return { wallet: stored.wallet, existing: true };
+    const reward = await ensurePolygonWalletTokenBonus({
+      firestoreDb,
+      userId,
+      email: walletEmail,
+      wallet: stored.wallet,
+    });
+    return { wallet: stored.wallet, existing: true, reward };
   }
 
-  const walletInfo = await createSmartWallet(
+  const walletInfo = await createSmartWallet(userId, walletEmail);
+  await persistWallet(userId, walletEmail, walletInfo);
+  const reward = await ensurePolygonWalletTokenBonus({
+    firestoreDb,
     userId,
-    email || stored.data?.email || "",
-  );
-  await persistWallet(userId, email || stored.data?.email || "", walletInfo);
-  return { wallet: walletInfo, existing: false };
+    email: walletEmail,
+    wallet: walletInfo,
+  });
+  return { wallet: walletInfo, existing: false, reward };
 }
 
 /**
@@ -4598,7 +4609,7 @@ app.use((req, res) => {
 // ── Start ─────────────────────────────────────────────────────────────────────
 
 function logStartupInfo(activePort) {
-  console.log("\nSharp AI backend running");
+  console.log("\nSharpClaw backend running");
   console.log("Server: http://localhost:" + activePort);
   console.log("Health: http://localhost:" + activePort + "/api/health");
   console.log("OpenAI: " + (openaiClient ? "ready" : "no key"));

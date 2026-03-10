@@ -80,7 +80,7 @@ function sessionFolderForBot(botId) {
   return path.join(
     __dirname,
     "sessions",
-    `session-sharp-ai-session-${safeBotId}`,
+    `session-sharpclaw-session-${safeBotId}`,
   );
 }
 
@@ -378,7 +378,7 @@ async function initWhatsApp(first, second) {
 
   const client = new Client({
     authStrategy: new LocalAuth({
-      clientId: `sharp-ai-session-${botId}`,
+      clientId: `sharpclaw-session-${botId}`,
       dataPath: path.join(__dirname, "sessions"),
     }),
     webVersionCache: {
@@ -424,7 +424,7 @@ async function initWhatsApp(first, second) {
         const myNumber = client.info.wid._serialized;
         await client.sendMessage(
           myNumber,
-          "🚀 *Sharp AI Bot is online!*\n\nThis is a self-message to start our conversation. You can now chat with me here, and I will reply using your configured AI brain.",
+          "🚀 *SharpClaw Bot is online!*\n\nThis is a self-message to start our conversation. You can now chat with me here, and I will reply using your configured AI brain.",
         );
       }
     } catch (err) {
@@ -444,7 +444,7 @@ async function initWhatsApp(first, second) {
   client.on("message_create", async (msg) => {
     if (msg.fromMe && msg.to !== msg.from) return;
     if (
-      String(msg.body || "").includes("Sharp AI Bot is online!") ||
+      String(msg.body || "").includes("SharpClaw Bot is online!") ||
       String(msg.body || "").includes("AI provider not available")
     ) {
       return;

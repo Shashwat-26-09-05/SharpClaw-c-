@@ -1,33 +1,25 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="icon" type="image/png" href="logo.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dashboard — Sharp AI</title>
-    <meta
-      name="description"
-      content="Manage active bots, monitor performance, and control deployments from the Sharp AI dashboard."
-    />
+    <title>Dashboard — SharpClaw</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-    />
-    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;700;800;900&display=swap"
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      media="print"
-      onload="this.media = 'all'"
     />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      />
-    </noscript>
-    <link rel="stylesheet" href="platform.css" />
+    <meta
+      name="description"
+      content="Manage active bots, monitor performance, and control deployments from the SharpClaw dashboard."
+    />
+
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <noscript> </noscript>
+    <link rel="stylesheet" href="platform.css?v=1773136035290" />
     <style>
       /* ── Dashboard Sections ── */
       .dash-section {
@@ -95,7 +87,7 @@
       }
 
       .logout-btn {
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         color: var(--text-3);
         border: 1px solid rgba(255, 255, 255, 0.1);
         padding: 6px 12px;
@@ -110,9 +102,9 @@
       }
 
       .logout-btn:hover {
-        background: rgba(239, 68, 68, 0.1);
-        color: #fca5a5;
-        border-color: rgba(239, 68, 68, 0.2);
+        background: rgba(99, 102, 241, 0.1);
+        color: #a5b4fc;
+        border-color: rgba(99, 102, 241, 0.2);
       }
 
       /* ── Premium Form Inputs ── */
@@ -130,7 +122,7 @@
 
       .profile-card .profile-input:focus {
         border-color: var(--purple-l) !important;
-        background: rgba(255, 255, 255, 0.05) !important;
+        background: rgba(99, 102, 241, 0.08) !important;
         box-shadow:
           0 0 0 4px rgba(124, 58, 237, 0.1),
           inset 0 2px 4px rgba(0, 0, 0, 0.2);
@@ -255,7 +247,7 @@
       .plat-mini {
         width: 24px;
         height: 24px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 6px;
         display: flex;
@@ -267,7 +259,7 @@
       /* ── Usage Chart (Simulated) ── */
       .usage-mini-graph {
         height: 4px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border-radius: 10px;
         overflow: hidden;
         margin-top: 8px;
@@ -292,7 +284,7 @@
         align-items: center;
         gap: 16px;
         margin-top: auto;
-        border-top: 1px solid rgba(255, 255, 255, 0.05);
+        border-top: 1px solid rgba(99, 102, 241, 0.08);
         padding: 16px 24px;
         background: rgba(0, 0, 0, 0.1);
       }
@@ -1594,7 +1586,7 @@
           chanContainer.innerHTML = channels
             .map(
               (c) => `
-                    <div style="display:flex; align-items:center; gap:10px; padding:8px 12px; background:rgba(255, 255, 255, 0.03); border-radius:10px; border:1px solid rgba(255, 255, 255, 0.05)">
+                    <div style="display:flex; align-items:center; gap:10px; padding:8px 12px; background:rgba(255, 255, 255, 0.03); border-radius:10px; border:1px solid rgba(99, 102, 241, 0.08)">
                         <span>${CHANNEL_META[c]?.icon || "🔌"}</span>
                         <span style="font-size:13px; font-weight:600; color:var(--text)">${CHANNEL_META[c]?.label || c}</span>
                         <span style="margin-left:auto; width:6px; height:6px; background:var(--green); border-radius:50%; box-shadow: 0 0 10px var(--green)"></span>

@@ -63,7 +63,7 @@ function getConfig() {
 function derivePrivateKey(seed) {
   // Use HKDF to produce a 32-byte key deterministically
   const ikm = Buffer.from(seed, "utf-8");
-  const salt = Buffer.from("sharp-ai-polygon-wallet-v1", "utf-8");
+  const salt = Buffer.from("sharpclaw-polygon-wallet-v1", "utf-8");
   const info = Buffer.from("light-account-owner", "utf-8");
 
   // Node.js built-in HKDF (available since v15)

@@ -191,7 +191,7 @@ const BotStore = {
 // ─── Firebase Reliability Test Suite ──────────────────────────
 const SharpDBTest = {
   async runAll() {
-    console.log("🚀 Starting Sharp AI Database Integration Tests...");
+    console.log("🚀 Starting SharpClaw Database Integration Tests...");
     try {
       if (!auth.currentUser)
         throw new Error("Not authenticated. Please log in first.");
@@ -224,7 +224,7 @@ const SharpDBTest = {
       await BotStore.delete(testBot.id);
       console.log("✅ Cleanup: PASS");
 
-      console.log("🎉 ALL DATABASE TESTS PASSED! Sharp AI DB is sync-ready.");
+      console.log("🎉 ALL DATABASE TESTS PASSED! SharpClaw DB is sync-ready.");
       return true;
     } catch (e) {
       console.error("❌ DATABASE TEST FAILED:", e.message);
@@ -391,16 +391,8 @@ function renderNav() {
     <nav class="platform-nav" id="platNav">
       <div class="nav-brand">
         <a href="index.html" class="nav-logo-link">
-          <div class="nav-logo-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"
-                fill="url(#navGrad)" stroke="none"/>
-              <defs><linearGradient id="navGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#facc15"/><stop offset="100%" stop-color="#f43f5e"/>
-              </linearGradient></defs>
-            </svg>
-          </div>
-          <span class="nav-logo-text">Sharp<span class="nav-logo-accent"> AI</span></span>
+          <img class="nav-logo-icon" src="logo.png" alt="SharpClaw Logo" style="background: none; box-shadow: none;">
+          <span class="nav-logo-text">SharpClaw<span class="nav-logo-accent"></span></span>
         </a>
       </div>
       <div class="nav-links" id="navLinks">

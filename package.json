@@ -1,7 +1,7 @@
 {
-  "name": "sharp-ai",
+  "name": "sharpclaw",
   "version": "1.0.0",
-  "description": "Sharp AI - Build AI Bots. Deploy Everywhere.",
+  "description": "SharpClaw - Build AI Bots. Deploy Everywhere.",
   "main": "server/server.js",
   "scripts": {
     "ensure-deps": "node -e \"const fs=require('fs'); const cp=require('child_process'); if(!fs.existsSync('node_modules/dotenv')){ console.log('Missing dependencies detected. Running npm install...'); cp.execSync('npm install',{stdio:'inherit'});} else { console.log('Dependencies are installed.'); }\"",

@@ -1,6 +1,6 @@
-# Sharp AI - Build AI Bots, Deploy Everywhere
+# SharpClaw - Build AI Bots, Deploy Everywhere
 
-Sharp AI is a full-stack bot platform with:
+SharpClaw is a full-stack bot platform with:
 
 - Multi-model AI routing (OpenAI, Anthropic, Google Gemini, Groq)
 - Bot builder and bot management APIs
@@ -9,7 +9,7 @@ Sharp AI is a full-stack bot platform with:
 
 ## What This Project Is
 
-Sharp AI is a web app + API backend for creating and running AI-powered bots.
+SharpClaw is a web app + API backend for creating and running AI-powered bots.
 It gives you:
 
 - A frontend interface to build and manage bots
@@ -355,7 +355,7 @@ If `3001` is occupied, set another free port (for example `3002`).
 
 ### Telegram Bot Tokens
 
-Sharp AI uses Telegram long polling (`getUpdates`) for Telegram bots and the shared Telegram gateway flow.
+SharpClaw uses Telegram long polling (`getUpdates`) for Telegram bots and the shared Telegram gateway flow.
 
 Supported env names for the shared gateway token:
 

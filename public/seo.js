@@ -16,56 +16,56 @@
   // window.__SEO_PAGE = { title, description, image, canonicalPath, dateModified, schemaName, openGraph: {}, twitter: {} };
   var globalConfig = window.__SEO_CONFIG || {};
   var pageOverride = window.__SEO_PAGE || {};
-  var siteName = globalConfig.siteName || "Sharp AI";
+  var siteName = globalConfig.siteName || "SharpClaw";
   var defaultDescription =
     globalConfig.defaultDescription ||
-    "Create AI bots quickly and deploy across channels with Sharp AI.";
+    "Create AI bots quickly and deploy across channels with SharpClaw.";
 
   var pageMetaByPath = {
     "index.html": {
-      title: "Sharp AI - Build AI Bots. Deploy Everywhere.",
+      title: "SharpClaw - Build AI Bots. Deploy Everywhere.",
       description:
         "Create AI bots in minutes and deploy to Telegram, WhatsApp, Discord, and websites from one platform.",
     },
     "builder.html": {
-      title: "Bot Builder - Sharp AI",
+      title: "Bot Builder - SharpClaw",
       description:
-        "Design, configure, and launch AI bots with the visual Sharp AI bot builder.",
+        "Design, configure, and launch AI bots with the visual SharpClaw bot builder.",
     },
     "channels.html": {
-      title: "Channels - Sharp AI",
+      title: "Channels - SharpClaw",
       description:
-        "Connect and deploy your Sharp AI bot to messaging platforms and web channels.",
+        "Connect and deploy your SharpClaw bot to messaging platforms and web channels.",
     },
     "dashboard.html": {
-      title: "Dashboard - Sharp AI",
+      title: "Dashboard - SharpClaw",
       description:
-        "Manage active bots, monitor performance, and control deployments from the Sharp AI dashboard.",
+        "Manage active bots, monitor performance, and control deployments from the SharpClaw dashboard.",
     },
     "login.html": {
-      title: "Login - Sharp AI",
+      title: "Login - SharpClaw",
       description:
-        "Sign in or create your Sharp AI account to build and manage AI bots.",
+        "Sign in or create your SharpClaw account to build and manage AI bots.",
     },
     "marketplace.html": {
-      title: "Marketplace - Sharp AI",
+      title: "Marketplace - SharpClaw",
       description:
-        "Browse, install, and publish bot templates and integrations in the Sharp AI marketplace.",
+        "Browse, install, and publish bot templates and integrations in the SharpClaw marketplace.",
     },
     "pricing.html": {
-      title: "Pricing - Sharp AI",
+      title: "Pricing - SharpClaw",
       description:
-        "Review Sharp AI pricing, usage costs, and plan options for creators and teams.",
+        "Review SharpClaw pricing, usage costs, and plan options for creators and teams.",
     },
     "sharp-token.html": {
       title: "$Sharp Token - The Currency of AI",
       description:
-        "Learn how the $Sharp token powers rewards, utility, and participation in the Sharp AI ecosystem.",
+        "Learn how the $Sharp token powers rewards, utility, and participation in the SharpClaw ecosystem.",
     },
     "tokenomics.html": {
-      title: "Tokenomics - Sharp AI $Sharp",
+      title: "Tokenomics - SharpClaw $Sharp",
       description:
-        "Understand $Sharp supply, allocation, utility, and incentives across the Sharp AI token economy.",
+        "Understand $Sharp supply, allocation, utility, and incentives across the SharpClaw token economy.",
     },
   };
 

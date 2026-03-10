@@ -137,13 +137,13 @@ function createTelegramConnector(runtime) {
     if (startPayload.startsWith("connect_")) {
       const botId = safeText(startPayload.slice("connect_".length));
       if (!botId) {
-        return "This connection link is no longer valid. Reconnect from Sharp AI.";
+        return "This connection link is no longer valid. Reconnect from SharpClaw.";
       }
 
       const bot =
         runtime.getBotById(botId) || runtime.hydrateBotFromConnection(botId);
       if (!bot) {
-        return "This bot is not available right now. Reconnect it from Sharp AI.";
+        return "This bot is not available right now. Reconnect it from SharpClaw.";
       }
 
       const currentConnection = runtime.getConnection(botId, "telegram");
@@ -177,14 +177,14 @@ function createTelegramConnector(runtime) {
 
     const assignedBotId = chatAssignments.get(chatId);
     if (!assignedBotId) {
-      return "Choose a bot in Sharp AI first, then open its Telegram link. The shared entry bot will connect you to the right assistant automatically.";
+      return "Choose a bot in SharpClaw first, then open its Telegram link. The shared entry bot will connect you to the right assistant automatically.";
     }
 
     const bot =
       runtime.getBotById(assignedBotId) ||
       runtime.hydrateBotFromConnection(assignedBotId);
     if (!bot) {
-      return "This bot is unavailable right now. Reconnect it from Sharp AI.";
+      return "This bot is unavailable right now. Reconnect it from SharpClaw.";
     }
 
     if (!text || text === "/start") {

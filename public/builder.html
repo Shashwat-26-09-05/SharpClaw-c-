@@ -1,33 +1,25 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="icon" type="image/png" href="logo.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bot Builder — Sharp AI</title>
-    <meta
-      name="description"
-      content="Design, configure, and launch AI bots with the visual Sharp AI bot builder."
-    />
+    <title>Bot Builder — SharpClaw</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-    />
-    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;700;800;900&display=swap"
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      media="print"
-      onload="this.media = 'all'"
     />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
-      />
-    </noscript>
-    <link rel="stylesheet" href="platform.css" />
+    <meta
+      name="description"
+      content="Design, configure, and launch AI bots with the visual SharpClaw bot builder."
+    />
+
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <noscript> </noscript>
+    <link rel="stylesheet" href="platform.css?v=1773136035290" />
     <script src="seo.js" defer></script>
     <style>
       .preview-chat {
@@ -65,7 +57,7 @@
       .preview-msg.ai {
         background: rgba(255, 255, 255, 0.08);
         /* Slightly more visible */
-        border: 1px solid rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(99, 102, 241, 0.08);
         align-self: flex-start;
       }
 
@@ -80,7 +72,7 @@
       .preview-msg.ai.error {
         background: rgba(239, 44, 44, 0.1);
         border-color: rgba(239, 44, 44, 0.2);
-        color: #fca5a5;
+        color: #a5b4fc;
       }
 
       .typing-dots {
@@ -128,7 +120,7 @@
         flex: 1;
         padding: 10px 14px;
         border-radius: 10px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid var(--border);
         color: var(--text);
         font-size: 14px;
@@ -164,9 +156,9 @@
 
       .ki-del {
         margin-left: auto;
-        background: rgba(239, 68, 68, 0.1);
-        border: 1px solid rgba(239, 68, 68, 0.2);
-        color: #fca5a5;
+        background: rgba(99, 102, 241, 0.1);
+        border: 1px solid rgba(99, 102, 241, 0.2);
+        color: #a5b4fc;
         width: 24px;
         height: 24px;
         border-radius: 6px;
@@ -195,7 +187,7 @@
         display: flex;
         justify-content: space-between;
         padding: 12px 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        border-bottom: 1px solid rgba(99, 102, 241, 0.08);
       }
 
       .summary-item:last-child {
@@ -395,7 +387,7 @@
       .tmpl-tag {
         align-self: flex-start;
         padding: 4px 10px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border-radius: 100px;
         font-size: 10px;
         font-weight: 700;
@@ -446,7 +438,7 @@
         padding: 8px 0 16px;
         margin-bottom: 8px;
         scrollbar-width: thin;
-        scrollbar-color: var(--purple) rgba(255, 255, 255, 0.05);
+        scrollbar-color: var(--purple) rgba(99, 102, 241, 0.08);
       }
 
       .behavior-scroller::-webkit-scrollbar {
@@ -762,7 +754,7 @@
         width: 36px;
         height: 36px;
         border-radius: 10px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid rgba(255, 255, 255, 0.08);
         color: var(--text-3);
         font-size: 18px;
@@ -774,9 +766,9 @@
       }
 
       .adv-settings-close:hover {
-        background: rgba(239, 68, 68, 0.1);
-        color: #fca5a5;
-        border-color: rgba(239, 68, 68, 0.2);
+        background: rgba(99, 102, 241, 0.1);
+        color: #a5b4fc;
+        border-color: rgba(99, 102, 241, 0.2);
       }
 
       .adv-settings-body {
@@ -801,7 +793,7 @@
       .adv-setting-label-icon {
         width: 32px;
         height: 32px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 8px;
         display: flex;
@@ -863,7 +855,7 @@
 
       .adv-reset-btn {
         padding: 12px 24px;
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         color: var(--text-2);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 12px;
@@ -925,7 +917,7 @@
       }
 
       .model-pick-item:hover {
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(99, 102, 241, 0.08);
         border-color: rgba(255, 255, 255, 0.12);
       }
 
