@@ -500,7 +500,7 @@
       }
 
       #walletCard {
-        display: none !important;
+        display: block;
       }
 
       .detail-delete-btn {
@@ -722,6 +722,113 @@
         animation-delay: 0.4s;
       }
 
+      .profile-rewards-panel {
+        margin-top: 24px;
+        display: grid;
+        gap: 24px;
+      }
+
+      .profile-rewards-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .profile-rewards-status.ready {
+        background: rgba(34, 197, 94, 0.14);
+        color: #86efac;
+      }
+
+      .profile-rewards-status.warn {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fcd34d;
+      }
+
+      .profile-rewards-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .profile-reward-stat {
+        padding: 18px;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .profile-reward-stat span {
+        display: block;
+        color: var(--text-3);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .profile-reward-stat strong {
+        display: block;
+        margin-top: 8px;
+        font-family: var(--font-title);
+        font-size: 30px;
+        color: var(--text);
+      }
+
+      .profile-rewards-layout {
+        display: grid;
+        grid-template-columns: 1.2fr 0.8fr;
+        gap: 24px;
+      }
+
+      .profile-purchase-form {
+        display: grid;
+        gap: 14px;
+      }
+
+      .profile-services-grid,
+      .profile-history-grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      }
+
+      .profile-history-grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .profile-service-card,
+      .profile-history-item {
+        padding: 16px 18px;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .profile-service-card strong,
+      .profile-history-item strong {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text);
+      }
+
+      .profile-service-card span,
+      .profile-history-item span {
+        display: block;
+        color: var(--text-3);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .profile-history-item a {
+        color: #c4b5fd;
+      }
+
       @keyframes walletDotPulse {
         0%,
         80%,
@@ -777,7 +884,10 @@
         }
 
         .stats-strip,
-        .detail-stat-row {
+        .detail-stat-row,
+        .profile-rewards-metrics,
+        .profile-rewards-layout,
+        .profile-history-grid.two {
           grid-template-columns: 1fr;
         }
 
@@ -1011,6 +1121,143 @@
             </div>
           </div>
         </div>
+
+        <div class="profile-rewards-panel">
+          <div class="glass-card profile-card">
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 16px;
+                flex-wrap: wrap;
+                margin-bottom: 18px;
+              "
+            >
+              <div>
+                <h3 style="margin: 0; font-family: var(--font-title)">
+                  Sharp Rewards
+                </h3>
+                <p
+                  style="margin: 8px 0 0; color: var(--text-2); font-size: 14px"
+                >
+                  Buy points with your Polygon smart wallet, then spend them on
+                  services directly from your profile.
+                </p>
+              </div>
+              <div id="profileRewardsStatus" class="profile-rewards-status">
+                Loading wallet and rewards...
+              </div>
+            </div>
+
+            <div class="profile-rewards-metrics">
+              <div class="profile-reward-stat">
+                <span>Points Balance</span>
+                <strong id="profilePointsBalance">--</strong>
+              </div>
+              <div class="profile-reward-stat">
+                <span>Points Purchased</span>
+                <strong id="profilePointsPurchased">--</strong>
+              </div>
+              <div class="profile-reward-stat">
+                <span>Points Spent</span>
+                <strong id="profilePointsSpent">--</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-rewards-layout">
+            <div class="glass-card profile-card">
+              <h3 style="margin: 0; font-family: var(--font-title)">
+                Buy Reward Points
+              </h3>
+              <p style="margin: 8px 0 0; color: var(--text-2); font-size: 14px">
+                Convert your Polygon reward token into internal points for
+                instant service checkout.
+              </p>
+
+              <form
+                id="profilePurchaseForm"
+                class="profile-purchase-form"
+                style="margin-top: 20px"
+              >
+                <label class="profile-label" for="profileSharpAmountInput">
+                  Token Amount
+                </label>
+                <input
+                  id="profileSharpAmountInput"
+                  class="profile-input"
+                  type="number"
+                  min="0.000001"
+                  step="0.000001"
+                  value="1"
+                />
+                <div
+                  id="profileConversionHint"
+                  style="color: var(--text-3); font-size: 13px"
+                >
+                  Load your account to see the active conversion rate.
+                </div>
+                <div style="margin-top: 6px">
+                  <button
+                    id="profilePurchaseBtn"
+                    type="submit"
+                    class="cta-btn cta-primary"
+                    style="width: 100%"
+                  >
+                    Buy Points
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="glass-card profile-card">
+              <div class="kicker" style="margin-bottom: 8px">
+                Service Catalog
+              </div>
+              <h3 style="margin: 0; font-family: var(--font-title)">
+                Pay for Services
+              </h3>
+              <p style="margin: 8px 0 0; color: var(--text-2); font-size: 14px">
+                Points stay inside your account, so service purchases are
+                immediate after the token payment clears.
+              </p>
+              <div
+                id="profileServicesGrid"
+                class="profile-services-grid"
+                style="margin-top: 20px"
+              ></div>
+            </div>
+          </div>
+
+          <div class="profile-history-grid two">
+            <div class="glass-card profile-card">
+              <div class="kicker" style="margin-bottom: 8px">
+                Recent Activity
+              </div>
+              <h3 style="margin: 0; font-family: var(--font-title)">
+                Point Purchases
+              </h3>
+              <div
+                id="profilePurchaseHistory"
+                style="display: grid; gap: 12px; margin-top: 18px"
+              ></div>
+            </div>
+
+            <div class="glass-card profile-card">
+              <div class="kicker" style="margin-bottom: 8px">
+                Recent Activity
+              </div>
+              <h3 style="margin: 0; font-family: var(--font-title)">
+                Service Payments
+              </h3>
+              <div
+                id="profileServiceHistory"
+                style="display: grid; gap: 12px; margin-top: 18px"
+              ></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1218,6 +1465,10 @@
     <script type="module">
       import { auth, db } from "./firebase.js?v=20260309b";
       import {
+        bindProfileWalletRewards,
+        loadProfileWalletRewards,
+      } from "./profile-wallet-rewards.js?v=20260313a";
+      import {
         collection,
         query,
         where,
@@ -1232,6 +1483,8 @@
       let deletingId = null;
       let lastBotsData = [];
       let activeDetailBotId = null;
+
+      bindProfileWalletRewards();
 
       // ── Auth Guard ──────────────────────────────────────────────
       onAuthStateChanged(auth, async (user) => {
@@ -1269,7 +1522,7 @@
         const params = new URLSearchParams(window.location.search);
         if (params.get("tab")) switchDashTab(params.get("tab"));
 
-        loadWalletInfo(auth.currentUser);
+        loadProfileWalletRewards(auth.currentUser);
       });
 
       function initRealtimeSync() {
@@ -1685,7 +1938,7 @@
 
       // Initialized by onAuthStateChanged
       // ── Polygon Wallet Display ─────────────────────────────────
-      async function loadWalletInfo(user) {
+      async function loadWalletInfoLegacy(user) {
         const container = document.getElementById("walletContent");
         const profWalletInput = document.getElementById("profWalletAddr");
         const profCopyBtn = document.getElementById("profWalletCopyBtn");

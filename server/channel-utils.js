@@ -50,12 +50,20 @@ function writeJsonFile(filePath, value) {
   }
 }
 
+function getRequiredSecretKeyMaterial() {
+  const configured = String(process.env.CHANNEL_SECRET_KEY || "").trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "test") {
+    return "sharpclaw-test-channel-secret";
+  }
+  throw new Error("CHANNEL_SECRET_KEY is required to encrypt stored secrets.");
+}
+
 function normalizeSecretKey() {
-  const raw =
-    process.env.CHANNEL_SECRET_KEY ||
-    process.env.ADMIN_PASSWORD ||
-    "sharpclaw-local-channel-secret";
-  return crypto.createHash("sha256").update(String(raw)).digest();
+  return crypto
+    .createHash("sha256")
+    .update(getRequiredSecretKeyMaterial())
+    .digest();
 }
 
 function encryptSecret(value) {

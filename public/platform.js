@@ -517,7 +517,6 @@ window.copyToClipboard = copyToClipboard;
 window.relativeTime = relativeTime;
 window.getChannelMeta = getChannelMeta;
 window.UserStore = UserStore;
-window.SharpDBTest = SharpDBTest;
 
 // Init
 injectNav();

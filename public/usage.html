@@ -302,10 +302,7 @@
     <main class="admin-wrap">
       <section id="adminAuth" class="admin-auth hide">
         <h1>Admin Access</h1>
-        <p>
-          Enter your admin password to open usage analytics. Default password:
-          <code>admin123</code>.
-        </p>
+        <p>Enter your configured admin password to open usage analytics.</p>
         <form id="adminLoginForm">
           <div class="admin-row">
             <input
@@ -985,6 +982,8 @@
             if (info.usingDefaultPassword) {
               elLoginInfo.textContent =
                 "Logged in. Please change the default admin password now.";
+            } else {
+              elLoginInfo.textContent = "";
             }
             await bootstrapDashboard();
           } catch (err) {

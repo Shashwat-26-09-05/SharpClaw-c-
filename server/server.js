@@ -202,14 +202,24 @@ app.use(
 const chatLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 1000,
-  skip: () => true, // Definitely skip all local limiting
+  skip: () =>
+    process.env.NODE_ENV === "test" ||
+    process.env.DISABLE_LOCAL_RATE_LIMIT === "true",
 });
 
 const SERVER_DATA_DIR = path.join(__dirname, "data");
 const WEBCHAT_CONFIGS_FILE = path.join(SERVER_DATA_DIR, "webchat-configs.json");
 const USAGE_STORE_FILE = path.join(SERVER_DATA_DIR, "usage-store.json");
 const ADMIN_CONFIG_FILE = path.join(SERVER_DATA_DIR, "admin-config.json");
-const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
+const CONFIGURED_ADMIN_PASSWORD = String(
+  process.env.ADMIN_PASSWORD || "",
+).trim();
+const ALLOW_DEFAULT_ADMIN_PASSWORD =
+  process.env.ALLOW_DEFAULT_ADMIN_PASSWORD === "true" ||
+  (process.env.ALLOW_DEFAULT_ADMIN_PASSWORD !== "false" &&
+    process.env.NODE_ENV === "test");
+const DEFAULT_ADMIN_PASSWORD =
+  CONFIGURED_ADMIN_PASSWORD || (ALLOW_DEFAULT_ADMIN_PASSWORD ? "admin123" : "");
 const ADMIN_SESSION_TTL_MS =
   Number(process.env.ADMIN_SESSION_TTL_MS) || 12 * 60 * 60 * 1000;
 const DISABLE_FILE_PERSISTENCE = process.env.NODE_ENV === "test";
@@ -278,6 +288,24 @@ function normalizeAdminConfig(raw) {
 }
 
 const adminConfig = normalizeAdminConfig(readJsonFile(ADMIN_CONFIG_FILE, {}));
+if (
+  !adminConfig.passwordHash &&
+  !CONFIGURED_ADMIN_PASSWORD &&
+  ALLOW_DEFAULT_ADMIN_PASSWORD &&
+  process.env.NODE_ENV !== "test"
+) {
+  console.warn(
+    "[Admin] Using the built-in default admin password. Set ADMIN_PASSWORD or rotate it via /api/admin/password.",
+  );
+} else if (
+  !adminConfig.passwordHash &&
+  !CONFIGURED_ADMIN_PASSWORD &&
+  process.env.NODE_ENV !== "test"
+) {
+  console.warn(
+    "[Admin] Admin authentication is disabled until ADMIN_PASSWORD is configured or /api/admin/password is used from an existing session.",
+  );
+}
 
 function normalizeUsageEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
@@ -4113,8 +4141,20 @@ async function verifyAdminPassword(password) {
   return input === DEFAULT_ADMIN_PASSWORD;
 }
 
+function isAdminAuthConfigured() {
+  return Boolean(
+    adminConfig.passwordHash ||
+    CONFIGURED_ADMIN_PASSWORD ||
+    DEFAULT_ADMIN_PASSWORD,
+  );
+}
+
 function isUsingDefaultAdminPassword() {
-  return !adminConfig.passwordHash;
+  return (
+    !adminConfig.passwordHash &&
+    !CONFIGURED_ADMIN_PASSWORD &&
+    ALLOW_DEFAULT_ADMIN_PASSWORD
+  );
 }
 
 async function setAdminPassword(newPassword) {
@@ -4259,6 +4299,12 @@ app.put("/api/auth/me", (req, res) => {
 // POST /api/admin/login
 app.post("/api/admin/login", async (req, res) => {
   try {
+    if (!isAdminAuthConfigured()) {
+      return res.status(503).json({
+        error: "Admin authentication is not configured yet.",
+      });
+    }
+
     const password = String(req.body?.password || "");
     if (!password) {
       return res.status(400).json({ error: "Password is required." });
@@ -4405,7 +4451,14 @@ app.get("/api/usage/users/:userId", requireAdmin, async (req, res) => {
 // ── Polygon Wallet (Alchemy Account Abstraction) ──────────────────────────────
 
 const { createSmartWallet } = require("./alchemy-wallet");
+const { encryptSecret } = require("./channel-utils");
 const { ensurePolygonWalletTokenBonus } = require("./testsharp-rewards");
+const {
+  getSharpRewardsAccount,
+  payForSharpService,
+  purchaseSharpRewardPoints,
+} = require("./sharp-rewards");
+const WALLET_SECRETS_COLLECTION = "userWalletSecrets";
 
 /**
  * Verify a Firebase ID token from the Authorization: Bearer <token> header.
@@ -4465,6 +4518,40 @@ async function persistWallet(userId, email, walletInfo) {
   );
 }
 
+async function persistWalletSecret(userId, walletInfo) {
+  if (!firestoreDb || !walletInfo?.ownerPrivateKey) {
+    return;
+  }
+
+  await firestoreDb
+    .collection(WALLET_SECRETS_COLLECTION)
+    .doc(userId)
+    .set(
+      {
+        encryptedOwnerPrivateKey: encryptSecret(walletInfo.ownerPrivateKey),
+        ownerAddress: walletInfo.ownerAddress || "",
+        smartAccountAddress: walletInfo.smartAccountAddress || "",
+        ownerKeySource:
+          String(walletInfo.ownerKeySource || "").trim() || "generated",
+        ownerKeyVersion: Number(walletInfo.ownerKeyVersion) || 2,
+        updatedAt: Date.now(),
+      },
+      { merge: true },
+    );
+}
+
+function publicWalletInfo(walletInfo) {
+  if (!walletInfo) return null;
+  return {
+    smartAccountAddress: walletInfo.smartAccountAddress,
+    ownerAddress: walletInfo.ownerAddress,
+    chain: walletInfo.chain,
+    chainId: walletInfo.chainId,
+    type: walletInfo.type,
+    standard: walletInfo.standard,
+  };
+}
+
 async function ensureWalletForUser(userId, email = "") {
   const stored = await readStoredWallet(userId);
   const walletEmail = email || stored.data?.email || "";
@@ -4482,14 +4569,16 @@ async function ensureWalletForUser(userId, email = "") {
   }
 
   const walletInfo = await createSmartWallet(userId, walletEmail);
+  const wallet = publicWalletInfo(walletInfo);
   await persistWallet(userId, walletEmail, walletInfo);
+  await persistWalletSecret(userId, walletInfo);
   const reward = await ensurePolygonWalletTokenBonus({
     firestoreDb,
     userId,
     email: walletEmail,
-    wallet: walletInfo,
+    wallet,
   });
-  return { wallet: walletInfo, existing: false, reward };
+  return { wallet, existing: false, reward };
 }
 
 /**
@@ -4517,6 +4606,12 @@ app.post("/api/wallet/create", async (req, res) => {
     if (err.message?.includes("ALCHEMY_API_KEY")) {
       return res.status(503).json({
         error: "Blockchain wallet service is not configured yet.",
+        details: err.message,
+      });
+    }
+    if (err.message?.includes("CHANNEL_SECRET_KEY")) {
+      return res.status(503).json({
+        error: "Secure wallet storage is not configured yet.",
         details: err.message,
       });
     }
@@ -4570,9 +4665,181 @@ app.get("/api/wallet/:userId", async (req, res) => {
         details: err.message,
       });
     }
+    if (err.message?.includes("CHANNEL_SECRET_KEY")) {
+      return res.status(503).json({
+        error: "Secure wallet storage is not configured yet.",
+        details: err.message,
+      });
+    }
     res
       .status(500)
       .json({ error: "Failed to retrieve wallet", details: err.message });
+  }
+});
+
+app.get("/api/sharp/rewards/account", async (req, res) => {
+  try {
+    const decoded = await verifyFirebaseToken(req);
+    if (!decoded) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    if (!firestoreDb) {
+      return res.status(503).json({ error: "Database not available" });
+    }
+
+    const ensureWallet =
+      String(req.query.ensureWallet || "").trim() === "1" ||
+      String(req.query.ensure || "").trim() === "1";
+
+    let wallet = null;
+    if (ensureWallet) {
+      const ensured = await ensureWalletForUser(
+        decoded.uid,
+        decoded.email || "",
+      );
+      wallet = ensured.wallet;
+    } else {
+      const stored = await readStoredWallet(decoded.uid);
+      wallet = stored.wallet;
+    }
+
+    const account = await getSharpRewardsAccount({
+      firestoreDb,
+      userId: decoded.uid,
+      wallet,
+    });
+
+    return res.json({
+      success: true,
+      ...account,
+    });
+  } catch (err) {
+    console.error("[Sharp Rewards] Account fetch failed:", err);
+    if (
+      err.message?.includes("ALCHEMY_API_KEY") ||
+      err.message?.includes("CHANNEL_SECRET_KEY") ||
+      err.message?.includes("Reward token contract address") ||
+      err.message?.includes("Reward treasury address") ||
+      err.message?.includes("POLYGON_REWARD_TOKEN_CONTRACT_ADDRESS") ||
+      err.message?.includes("POLYGON_REWARD_TREASURY_ADDRESS")
+    ) {
+      return res.status(503).json({
+        error: "Sharp Rewards is not configured yet.",
+        details: err.message,
+      });
+    }
+
+    return res.status(500).json({
+      error: "Failed to load Sharp Rewards account",
+      details: err.message,
+    });
+  }
+});
+
+app.post("/api/sharp/rewards/purchase", async (req, res) => {
+  try {
+    const decoded = await verifyFirebaseToken(req);
+    if (!decoded) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    if (!firestoreDb) {
+      return res.status(503).json({ error: "Database not available" });
+    }
+
+    const ensuredWallet = await ensureWalletForUser(
+      decoded.uid,
+      decoded.email || "",
+    );
+    const result = await purchaseSharpRewardPoints({
+      firestoreDb,
+      userId: decoded.uid,
+      email: decoded.email || req.body.email || "",
+      wallet: ensuredWallet.wallet,
+      sharpAmount: req.body?.sharpAmount,
+    });
+
+    return res.json({
+      success: true,
+      wallet: ensuredWallet.wallet,
+      rewards: result.rewards,
+      purchase: result.purchase,
+    });
+  } catch (err) {
+    console.error("[Sharp Rewards] Purchase failed:", err);
+    if (
+      err.message?.includes("ALCHEMY_API_KEY") ||
+      err.message?.includes("CHANNEL_SECRET_KEY") ||
+      err.message?.includes("Reward token contract address") ||
+      err.message?.includes("Reward treasury address") ||
+      err.message?.includes("POLYGON_REWARD_TOKEN_CONTRACT_ADDRESS") ||
+      err.message?.includes("POLYGON_REWARD_TREASURY_ADDRESS")
+    ) {
+      return res.status(503).json({
+        error: "Sharp Rewards is not configured yet.",
+        details: err.message,
+      });
+    }
+    if (
+      err.message?.includes("sharpAmount") ||
+      err.message?.includes("Wallet is required")
+    ) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (err.message?.includes("Insufficient")) {
+      return res.status(402).json({ error: err.message });
+    }
+
+    return res.status(500).json({
+      error: "Failed to purchase Sharp Rewards points",
+      details: err.message,
+    });
+  }
+});
+
+app.post("/api/sharp/rewards/pay-service", async (req, res) => {
+  try {
+    const decoded = await verifyFirebaseToken(req);
+    if (!decoded) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    if (!firestoreDb) {
+      return res.status(503).json({ error: "Database not available" });
+    }
+
+    const result = await payForSharpService({
+      firestoreDb,
+      userId: decoded.uid,
+      email: decoded.email || req.body.email || "",
+      serviceId: String(req.body?.serviceId || "").trim(),
+      quantity: req.body?.quantity,
+    });
+
+    return res.json({
+      success: true,
+      rewards: result.rewards,
+      service: result.service,
+      payment: result.payment,
+    });
+  } catch (err) {
+    console.error("[Sharp Rewards] Service payment failed:", err);
+    if (err.code === "INSUFFICIENT_POINTS" || err.statusCode === 402) {
+      return res.status(402).json({ error: err.message });
+    }
+    if (
+      err.message?.includes("serviceId") ||
+      err.message?.includes("quantity") ||
+      err.message?.includes("Unknown serviceId")
+    ) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    return res.status(500).json({
+      error: "Failed to pay for service with Sharp Rewards points",
+      details: err.message,
+    });
   }
 });
 

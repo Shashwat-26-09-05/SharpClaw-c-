@@ -32,6 +32,68 @@ async function loadAlchemy() {
   return _alchemy;
 }
 
+async function createSmartWalletClientFromPrivateKey(
+  ownerPrivateKey,
+  accountAddress = undefined,
+) {
+  if (!ownerPrivateKey) {
+    throw new Error("ownerPrivateKey is required to create a wallet client.");
+  }
+  const { infra, smartContracts, core } = await loadAlchemy();
+  const config = getConfig();
+  const signer =
+    core.LocalAccountSigner.privateKeyToAccountSigner(ownerPrivateKey);
+  const chain = infra.polygon;
+  const transport = infra.alchemy({ apiKey: config.apiKey });
+  const clientOpts = {
+    transport,
+    chain,
+    signer,
+  };
+
+  if (accountAddress) {
+    clientOpts.accountAddress = accountAddress;
+  }
+
+  if (config.gasPolicyId) {
+    clientOpts.policyId = config.gasPolicyId;
+  }
+
+  const client =
+    await smartContracts.createLightAccountAlchemyClient(clientOpts);
+  const smartAccountAddress = client.getAddress();
+  const ownerAddress = await signer.getAddress();
+
+  return {
+    client,
+    signer,
+    smartAccountAddress,
+    ownerAddress,
+    chain: "polygon",
+    chainId: 137,
+    type: "LightAccount",
+    standard: "ERC-4337",
+  };
+}
+
+async function createSmartWalletClient(userId, email = "", accountAddress) {
+  if (!userId) throw new Error("userId is required to create a wallet client.");
+
+  const seed = buildLegacyOwnerSeed(userId, email);
+  const ownerPrivateKey = derivePrivateKey(seed);
+  return createSmartWalletClientFromPrivateKey(ownerPrivateKey, accountAddress);
+}
+
+async function getPolygonPublicClient() {
+  const { infra, viem } = await loadAlchemy();
+  const config = getConfig();
+
+  return viem.createPublicClient({
+    chain: infra.polygon,
+    transport: infra.alchemy({ apiKey: config.apiKey }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
@@ -53,12 +115,29 @@ function getConfig() {
 }
 
 // ---------------------------------------------------------------------------
-// Deterministic signer from a seed
+// Owner key helpers
 // ---------------------------------------------------------------------------
+const SECP256K1_ORDER = BigInt(
+  "0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+);
+
+function buildLegacyOwnerSeed(userId, email = "") {
+  return `${userId}:${email}:sharp-polygon-v1`;
+}
+
+function generateOwnerPrivateKey() {
+  while (true) {
+    const candidate = crypto.randomBytes(32);
+    const numeric = BigInt(`0x${candidate.toString("hex")}`);
+    if (numeric > 0n && numeric < SECP256K1_ORDER) {
+      return `0x${candidate.toString("hex")}`;
+    }
+  }
+}
+
 /**
  * Derive a 32-byte private key from a seed string using HKDF-SHA256.
- * The seed is unique per-user; the resulting key is used as the EOA owner
- * of the smart-contract Light Account.
+ * Retained only for legacy wallet recovery when no encrypted owner key exists.
  */
 function derivePrivateKey(seed) {
   // Use HKDF to produce a 32-byte key deterministically
@@ -90,44 +169,11 @@ function derivePrivateKey(seed) {
  * @param {string} [email]  – Optional extra entropy for seed
  * @returns {Promise<{smartAccountAddress: string, ownerAddress: string}>}
  */
-async function createSmartWallet(userId, email = "") {
+async function createSmartWallet(userId, email = "", options = {}) {
   if (!userId) throw new Error("userId is required to create a wallet.");
-
-  const { infra, smartContracts, core } = await loadAlchemy();
-  const config = getConfig();
-
-  // 1. Build deterministic signer
-  const seed = `${userId}:${email}:sharp-polygon-v1`;
-  const privateKey = derivePrivateKey(seed);
-
-  const signer = core.LocalAccountSigner.privateKeyToAccountSigner(privateKey);
-
-  // 2. Resolve chain object
-  const chain = infra.polygon; // Polygon Mainnet chain definition
-
-  // 3. Build transport
-  const transport = infra.alchemy({ apiKey: config.apiKey });
-
-  // 4. Create Light Account client
-  const clientOpts = {
-    transport,
-    chain,
-    signer,
-  };
-
-  // Attach Gas Manager (Paymaster) policy if available
-  if (config.gasPolicyId) {
-    clientOpts.policyId = config.gasPolicyId;
-  }
-
-  const client =
-    await smartContracts.createLightAccountAlchemyClient(clientOpts);
-
-  // 5. Read the counterfactual (deterministic) smart account address
-  const smartAccountAddress = client.getAddress();
-
-  // Also get the owner EOA address for reference
-  const ownerAddress = await signer.getAddress();
+  const ownerPrivateKey = options.ownerPrivateKey || generateOwnerPrivateKey();
+  const { smartAccountAddress, ownerAddress } =
+    await createSmartWalletClientFromPrivateKey(ownerPrivateKey);
 
   console.log(
     `[Wallet] Created counterfactual smart wallet for user ${userId}:`,
@@ -139,6 +185,11 @@ async function createSmartWallet(userId, email = "") {
   return {
     smartAccountAddress,
     ownerAddress,
+    ownerPrivateKey,
+    ownerKeySource:
+      String(options.ownerKeySource || "").trim() ||
+      (options.ownerPrivateKey ? "provided" : "generated"),
+    ownerKeyVersion: 2,
     chain: "polygon",
     chainId: 137,
     type: "LightAccount",
@@ -146,4 +197,12 @@ async function createSmartWallet(userId, email = "") {
   };
 }
 
-module.exports = { createSmartWallet, derivePrivateKey };
+module.exports = {
+  createSmartWallet,
+  createSmartWalletClient,
+  createSmartWalletClientFromPrivateKey,
+  buildLegacyOwnerSeed,
+  derivePrivateKey,
+  generateOwnerPrivateKey,
+  getPolygonPublicClient,
+};

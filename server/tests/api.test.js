@@ -1,4 +1,8 @@
 process.env.NODE_ENV = "test";
+process.env.ALLOW_DEFAULT_ADMIN_PASSWORD = "true";
+delete process.env.ADMIN_PASSWORD;
+process.env.CHANNEL_SECRET_KEY =
+  process.env.CHANNEL_SECRET_KEY || "sharpclaw-test-channel-secret";
 process.env.FIREBASE_API_KEY =
   process.env.FIREBASE_API_KEY || "test-firebase-api-key";
 process.env.FIREBASE_AUTH_DOMAIN =
@@ -38,6 +42,10 @@ jest.mock("../telegram-handler", () => ({
   getTelegramBotStatus: jest.fn(),
   listTelegramChats: jest.fn(),
   stopTelegramBot: jest.fn(),
+}));
+
+jest.mock("dotenv", () => ({
+  config: jest.fn(),
 }));
 
 const request = require("supertest");
@@ -1323,6 +1331,35 @@ describe("SharpClaw API", () => {
       expect(token.length).toBeGreaterThan(20);
     });
 
+    test("POST /api/admin/login returns 503 when default admin auth is disabled and no password is configured", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+
+      const { app: isolatedApp } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        envOverrides: {
+          ALLOW_DEFAULT_ADMIN_PASSWORD: "false",
+          ADMIN_PASSWORD: undefined,
+        },
+      });
+
+      const res = await request(isolatedApp)
+        .post("/api/admin/login")
+        .send({ password: "admin123" });
+
+      expect(res.statusCode).toBe(503);
+      expect(res.body.error).toMatch(/not configured/i);
+    });
+
     test("GET /api/admin/me requires admin auth", async () => {
       const res = await request(app).get("/api/admin/me");
       expect(res.statusCode).toBe(401);
@@ -1335,6 +1372,34 @@ describe("SharpClaw API", () => {
         .set(withBearer(adminToken));
       expect(res.statusCode).toBe(200);
       expect(res.body.authenticated).toBe(true);
+    });
+
+    test("POST /api/admin/login reports non-default password when ADMIN_PASSWORD is configured", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+
+      const { app: isolatedApp } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        envOverrides: {
+          ADMIN_PASSWORD: "custom-admin-password",
+        },
+      });
+
+      const res = await request(isolatedApp)
+        .post("/api/admin/login")
+        .send({ password: "custom-admin-password" });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.usingDefaultPassword).toBe(false);
     });
 
     test("PUT /api/admin/password updates admin password", async () => {
@@ -1518,6 +1583,10 @@ describe("SharpClaw API", () => {
       const createSmartWallet = jest.fn(async () => ({
         smartAccountAddress: "0x1234567890abcdef1234567890abcdef12345678",
         ownerAddress: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+        ownerPrivateKey:
+          "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ownerKeySource: "generated",
+        ownerKeyVersion: 2,
         chain: "polygon",
         chainId: 137,
         type: "LightAccount",
@@ -1575,11 +1644,15 @@ describe("SharpClaw API", () => {
         expect(first.body.reward.decimals).toBe(6);
 
         const storedAfterFirst = getDocData("users", userId);
+        const storedSecretAfterFirst = getDocData("userWalletSecrets", userId);
         expect(storedAfterFirst.tokenBalances.USDC).toBe(25);
         expect(
           storedAfterFirst.tokenGrants.polygon_usdc_wallet_signup_bonus_v1
             .amount,
         ).toBe(25);
+        expect(storedSecretAfterFirst.encryptedOwnerPrivateKey).toBeTruthy();
+        expect(storedSecretAfterFirst.ownerKeySource).toBe("generated");
+        expect(storedSecretAfterFirst.ownerKeyVersion).toBe(2);
 
         const second = await request(isolatedApp)
           .post("/api/wallet/create")
@@ -1661,6 +1734,183 @@ describe("SharpClaw API", () => {
       expect(
         getDocData("users", "wallet_bonus_existing").tokenBalances.MYTOKEN,
       ).toBe(50);
+    });
+  });
+
+  describe("Sharp Rewards Payments", () => {
+    test("POST /api/sharp/rewards/purchase transfers SHARP and credits points", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+      const firebaseToken = "firebase-sharp-token";
+      const userId = "sharp_rewards_user_1";
+      const sendUserOperation = jest.fn(async () => "0xuserop");
+      const waitForUserOperationTransaction = jest.fn(async () => "0xfeedbeef");
+      const readContract = jest.fn(async () => 5_000000000000000000n);
+      const derivePrivateKey = jest.fn(
+        () =>
+          "0x1111111111111111111111111111111111111111111111111111111111111111",
+      );
+
+      const { app: isolatedApp, getDocData } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        initialCollections: {
+          users: [
+            {
+              id: userId,
+              email: "sharp@example.com",
+            },
+          ],
+        },
+        decodedTokens: {
+          [firebaseToken]: {
+            uid: userId,
+            email: "sharp@example.com",
+          },
+        },
+        alchemyWalletMock: {
+          createSmartWallet: jest.fn(async () => ({
+            smartAccountAddress: "0x1234567890abcdef1234567890abcdef12345678",
+            ownerAddress: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+            ownerPrivateKey:
+              "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            ownerKeySource: "generated",
+            ownerKeyVersion: 2,
+            chain: "polygon",
+            chainId: 137,
+            type: "LightAccount",
+            standard: "ERC-4337",
+          })),
+          createSmartWalletClient: jest.fn(async () => ({
+            client: { sendUserOperation, waitForUserOperationTransaction },
+            smartAccountAddress: "0x1234567890abcdef1234567890abcdef12345678",
+            ownerAddress: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+            chain: "polygon",
+            chainId: 137,
+          })),
+          createSmartWalletClientFromPrivateKey: jest.fn(async () => ({
+            client: { sendUserOperation, waitForUserOperationTransaction },
+            smartAccountAddress: "0x1234567890abcdef1234567890abcdef12345678",
+            ownerAddress: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+            chain: "polygon",
+            chainId: 137,
+          })),
+          derivePrivateKey,
+          getPolygonPublicClient: jest.fn(async () => ({
+            readContract,
+          })),
+        },
+        envOverrides: {
+          POLYGON_REWARD_TOKEN_CONTRACT_ADDRESS:
+            "0x1111111111111111111111111111111111111111",
+          POLYGON_REWARD_TREASURY_ADDRESS:
+            "0x2222222222222222222222222222222222222222",
+          POLYGON_REWARD_TOKEN_DECIMALS: "18",
+          POLYGON_REWARD_POINTS_PER_TOKEN: "200",
+        },
+      });
+
+      await withTemporaryEnv(
+        {
+          POLYGON_REWARD_TOKEN_CONTRACT_ADDRESS:
+            "0x1111111111111111111111111111111111111111",
+          POLYGON_REWARD_TREASURY_ADDRESS:
+            "0x2222222222222222222222222222222222222222",
+          POLYGON_REWARD_TOKEN_DECIMALS: "18",
+          POLYGON_REWARD_POINTS_PER_TOKEN: "200",
+        },
+        async () => {
+          const res = await request(isolatedApp)
+            .post("/api/sharp/rewards/purchase")
+            .set("Authorization", `Bearer ${firebaseToken}`)
+            .send({ sharpAmount: "1.25" });
+
+          expect(res.statusCode).toBe(200);
+          expect(res.body.purchase.points).toBe(250);
+          expect(res.body.purchase.txHash).toBe("0xfeedbeef");
+          expect(res.body.purchase.explorerUrl).toBe(
+            "https://polygonscan.com/tx/0xfeedbeef",
+          );
+          expect(sendUserOperation).toHaveBeenCalledTimes(1);
+          expect(waitForUserOperationTransaction).toHaveBeenCalledTimes(1);
+          expect(readContract).toHaveBeenCalledTimes(1);
+          expect(derivePrivateKey).not.toHaveBeenCalled();
+          expect(getDocData("users", userId).sharpRewards.pointsBalance).toBe(
+            250,
+          );
+          expect(
+            getDocData("users", userId).sharpRewards.totalPointsPurchased,
+          ).toBe(250);
+          expect(getDocData("userWalletSecrets", userId).ownerKeySource).toBe(
+            "generated",
+          );
+        },
+      );
+    });
+
+    test("POST /api/sharp/rewards/pay-service spends points and tracks usage", async () => {
+      const serviceAccount = {
+        type: "service_account",
+        project_id: "demo-project",
+        private_key:
+          "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n",
+        client_email: "bot@demo-project.iam.gserviceaccount.com",
+      };
+      const rawServiceAccountEnv = Buffer.from(
+        JSON.stringify(serviceAccount),
+        "utf8",
+      ).toString("base64");
+      const firebaseToken = "firebase-sharp-service-token";
+      const userId = "sharp_rewards_user_2";
+
+      const { app: isolatedApp, getDocData } = loadIsolatedServerWithFirestore({
+        rawServiceAccountEnv,
+        initialCollections: {
+          users: [
+            {
+              id: userId,
+              email: "sharp-service@example.com",
+              sharpRewards: {
+                pointsBalance: 700,
+                totalPointsPurchased: 700,
+                totalPointsSpent: 0,
+                serviceUsage: {},
+              },
+            },
+          ],
+        },
+        decodedTokens: {
+          [firebaseToken]: {
+            uid: userId,
+            email: "sharp-service@example.com",
+          },
+        },
+      });
+
+      const res = await request(isolatedApp)
+        .post("/api/sharp/rewards/pay-service")
+        .set("Authorization", `Bearer ${firebaseToken}`)
+        .send({ serviceId: "premium_model_pack", quantity: 1 });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.payment.totalPointsCost).toBe(250);
+      expect(res.body.service.id).toBe("premium_model_pack");
+      expect(getDocData("users", userId).sharpRewards.pointsBalance).toBe(450);
+      expect(getDocData("users", userId).sharpRewards.totalPointsSpent).toBe(
+        250,
+      );
+      expect(
+        getDocData("users", userId).sharpRewards.serviceUsage
+          .premium_model_pack,
+      ).toBe(1);
     });
   });
 
