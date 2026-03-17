@@ -673,6 +673,9 @@ describe("SharpClaw API", () => {
       expect(res.body.model).toBe("Llama 3");
       expect(typeof res.body.systemPrompt).toBe("string");
       expect(res.body.systemPrompt.length).toBeGreaterThan(0);
+      expect(res.body.systemPrompt).toContain(
+        "STRICT BOT SCOPE POLICY (MANDATORY)",
+      );
       expect(res.body.creativity).toBe(100);
       expect(res.body.responseLen).toBe("medium");
       botId = res.body.id;
@@ -685,6 +688,21 @@ describe("SharpClaw API", () => {
       });
       expect(res.statusCode).toBe(201);
       expect(res.body.model).toBe("Gemini 2.0");
+    });
+
+    test("POST /api/bots preserves knowledge fields", async () => {
+      const res = await request(app)
+        .post("/api/bots")
+        .send({
+          name: "Knowledge Bot",
+          kbUrls: ["https://example.com/docs"],
+          kbQA: [{ q: "Project location?", a: "Downtown." }],
+        });
+      expect(res.statusCode).toBe(201);
+      expect(res.body.kbUrls).toEqual(["https://example.com/docs"]);
+      expect(res.body.kbQA).toEqual([
+        { q: "Project location?", a: "Downtown." },
+      ]);
     });
 
     test("GET /api/bots lists bots", async () => {
@@ -723,12 +741,19 @@ describe("SharpClaw API", () => {
     test("PUT /api/bots/:id updates allowed fields", async () => {
       const res = await request(app).put(`/api/bots/${botId}`).send({
         name: "Renamed Bot",
+        desc: "Handles only real estate project questions.",
+        cat: "sales",
+        systemPrompt: "You are a real estate project consultant.",
         active: false,
         unexpectedField: "ignored",
       });
       expect(res.statusCode).toBe(200);
       expect(res.body.name).toBe("Renamed Bot");
       expect(res.body.active).toBe(false);
+      expect(res.body.systemPrompt).toContain(
+        "STRICT BOT SCOPE POLICY (MANDATORY)",
+      );
+      expect(res.body.systemPrompt).toMatch(/outside the allowed scope/i);
       expect(res.body.unexpectedField).toBeUndefined();
     });
 
@@ -777,6 +802,9 @@ describe("SharpClaw API", () => {
       expect(getBot.body.model).toBe("Gemini 2.0");
       expect(typeof getBot.body.systemPrompt).toBe("string");
       expect(getBot.body.systemPrompt.length).toBeGreaterThan(0);
+      expect(getBot.body.systemPrompt).toContain(
+        "STRICT BOT SCOPE POLICY (MANDATORY)",
+      );
     });
 
     test("POST /api/bots/:id/channels/telegram returns 500 if deployment fails", async () => {

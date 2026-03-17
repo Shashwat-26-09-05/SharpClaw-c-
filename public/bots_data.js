@@ -1,3 +1,5 @@
+import { normalizeBotSystemPrompt } from "./bot-policy.js";
+
 const CATEGORIES = [
   "support",
   "sales",
@@ -255,6 +257,12 @@ function normalizeTemplate(template, defaults = {}) {
     Number.isFinite(Number(template.price)) && Number(template.price) >= 0
       ? Number(template.price)
       : Number(defaults.price) || 0;
+  const scopedSystem = normalizeBotSystemPrompt(system, {
+    name: template.name,
+    category,
+    description,
+    templateName: template.name,
+  });
 
   return {
     ...template,
@@ -262,8 +270,8 @@ function normalizeTemplate(template, defaults = {}) {
     cat: category,
     description,
     desc: description,
-    system,
-    behavior: system,
+    system: scopedSystem,
+    behavior: scopedSystem,
     model,
     installs,
     price,

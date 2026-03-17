@@ -1,0 +1,268 @@
+[
+  {
+    "userId": "anonymous",
+    "totalMessages": 6,
+    "totalInputChars": 221,
+    "totalOutputChars": 3301,
+    "channels": {
+      "app": {
+        "messages": 6,
+        "inputChars": 221,
+        "outputChars": 3301,
+        "lastSeenAt": 1773742259283
+      }
+    },
+    "bots": {
+      "direct-chat": {
+        "messages": 6,
+        "inputChars": 221,
+        "outputChars": 3301,
+        "lastSeenAt": 1773742259283
+      }
+    },
+    "models": {
+      "llama-3": {
+        "messages": 6,
+        "inputChars": 221,
+        "outputChars": 3301,
+        "lastSeenAt": 1773742259283
+      }
+    },
+    "recent": [
+      {
+        "at": 1773742259283,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 9,
+        "outputChars": 291,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      },
+      {
+        "at": 1773742245541,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 24,
+        "outputChars": 633,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      },
+      {
+        "at": 1773742223701,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 56,
+        "outputChars": 766,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      },
+      {
+        "at": 1773742191151,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 76,
+        "outputChars": 730,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      },
+      {
+        "at": 1773742153892,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 34,
+        "outputChars": 642,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      },
+      {
+        "at": 1773742129556,
+        "botId": "direct-chat",
+        "channel": "app",
+        "model": "llama-3",
+        "inputChars": 22,
+        "outputChars": 239,
+        "sessionId": "a4ce3c35-192e-436c-9b09-fd8d0fcd71ca"
+      }
+    ],
+    "firstSeenAt": 1773742129556,
+    "lastSeenAt": 1773742259283
+  },
+  {
+    "userId": "JRwHZ4dOl9NkxV3POF8DzuXx6mH2",
+    "totalMessages": 16,
+    "totalInputChars": 2140,
+    "totalOutputChars": 2855,
+    "channels": {
+      "whatsapp": {
+        "messages": 16,
+        "inputChars": 2140,
+        "outputChars": 2855,
+        "lastSeenAt": 1773742791165
+      }
+    },
+    "bots": {
+      "56a07e54-e915-46af-bedb-b4d1bb33cf0b": {
+        "messages": 16,
+        "inputChars": 2140,
+        "outputChars": 2855,
+        "lastSeenAt": 1773742791165
+      }
+    },
+    "models": {
+      "Llama 3": {
+        "messages": 16,
+        "inputChars": 2140,
+        "outputChars": 2855,
+        "lastSeenAt": 1773742791165
+      }
+    },
+    "recent": [
+      {
+        "at": 1773742791165,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 9,
+        "outputChars": 248,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919625399109@c.us"
+      },
+      {
+        "at": 1773742777824,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 49,
+        "outputChars": 145,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919625399109@c.us"
+      },
+      {
+        "at": 1773742719574,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 2,
+        "outputChars": 163,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919625399109@c.us"
+      },
+      {
+        "at": 1773742561129,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 214,
+        "outputChars": 221,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742553537,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 164,
+        "outputChars": 214,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742546013,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 226,
+        "outputChars": 164,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742541595,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 217,
+        "outputChars": 226,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742541055,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 181,
+        "outputChars": 217,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742540637,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 186,
+        "outputChars": 181,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742540178,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 139,
+        "outputChars": 186,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742539709,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 187,
+        "outputChars": 139,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742539280,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 182,
+        "outputChars": 187,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742538815,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 144,
+        "outputChars": 182,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742538421,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 158,
+        "outputChars": 144,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742537956,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 80,
+        "outputChars": 158,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773742537598,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Llama 3",
+        "inputChars": 2,
+        "outputChars": 80,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      }
+    ],
+    "firstSeenAt": 1773742537598,
+    "lastSeenAt": 1773742791165
+  }
+]

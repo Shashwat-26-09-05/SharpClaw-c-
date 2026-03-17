@@ -87,6 +87,9 @@ function defaultBotFromUrl() {
     cat: String(params.get("cat") || "support").trim() || "support",
     desc: "",
     systemPrompt: "",
+    kbFiles: [],
+    kbUrls: [],
+    kbQA: [],
     channels: {},
     active: true,
     messageCount: 0,
@@ -116,6 +119,15 @@ function escapeHtml(value) {
 
 function formatMultilineHtml(value) {
   return escapeHtml(value).replace(/\n/g, "<br />");
+}
+
+function getConnectionLink(connection) {
+  return (
+    connection?.metadata?.hostedChatUrl ||
+    connection?.metadata?.shareUrl ||
+    connection?.metadata?.botUrl ||
+    ""
+  );
 }
 
 function renderWizardSteps(items = []) {
@@ -331,10 +343,15 @@ function renderChannels() {
         ? "Reconnect"
         : "Connect";
     const primaryTriggersConnect = !isManageState;
+    const connectionLink = getConnectionLink(connection);
 
     const secondaryButton =
       connection.connected || connection.status === "connecting"
         ? `<button class="cta-btn cta-ghost" onclick="window.disconnectChannel('${channel.id}')">Disconnect</button>`
+        : "";
+    const openWebChatButton =
+      channel.id === "webchat" && connectionLink
+        ? `<button class="cta-btn cta-ghost" onclick="window.openChannelLink('${channel.id}')">Open Web Chat</button>`
         : "";
 
     const note = connection.hasNotifications
@@ -388,6 +405,7 @@ function renderChannels() {
             View Setup
           </button>
           ${secondaryButton}
+          ${openWebChatButton}
         </div>
 
         ${note ? `<div class="note-banner">${escapeHtml(note)}</div>` : ""}
@@ -506,16 +524,22 @@ async function loadWizardQr(channelId) {
   } catch {
     // No QR for this state.
   }
+  if (channelId === "whatsapp") {
+    el.wizardQrPanel.style.display = "";
+    el.wizardQrWrap.innerHTML = `
+      <div style="padding:18px; text-align:center; color:var(--text-2); display:grid; gap:10px;">
+        <strong style="color:var(--text); font-size:14px;">Waiting for QR code</strong>
+        <span style="font-size:13px;">SharpClaw is still preparing the WhatsApp login screen. Keep this window open and the QR will appear here automatically.</span>
+      </div>
+    `;
+    return;
+  }
   el.wizardQrPanel.style.display = "none";
   el.wizardQrWrap.innerHTML = "";
 }
 
 function configureWizardLink(connection, channelId) {
-  const link =
-    connection?.metadata?.hostedChatUrl ||
-    connection?.metadata?.shareUrl ||
-    connection?.metadata?.botUrl ||
-    "";
+  const link = getConnectionLink(connection);
   if (!link) {
     el.wizardLinkBox.style.display = "none";
     el.wizardLinkText.textContent = "";
@@ -537,7 +561,7 @@ function configureWizardLink(connection, channelId) {
       : channelId === "whatsapp"
         ? "Open WhatsApp"
         : "Open Web Chat";
-  el.wizardOpenBtn.onclick = () => window.open(link, "_blank", "noopener");
+  el.wizardOpenBtn.onclick = () => openChannelLink(channelId);
 }
 
 function renderWizardAction(channel, connection) {
@@ -696,8 +720,14 @@ async function refreshWizard(channelId, connectNow = false) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: bot?.name || "Bot",
+            desc: bot?.desc || "",
+            cat: bot?.cat || "support",
             model: bot?.model || "Llama 3",
             systemPrompt: bot?.systemPrompt || "",
+            templateName: bot?.templateName || "",
+            kbFiles: Array.isArray(bot?.kbFiles) ? bot.kbFiles : [],
+            kbUrls: Array.isArray(bot?.kbUrls) ? bot.kbUrls : [],
+            kbQA: Array.isArray(bot?.kbQA) ? bot.kbQA : [],
             emoji: bot?.emoji || "🤖",
             userId: auth.currentUser?.uid || bot?.userId || "anonymous",
           }),
@@ -811,6 +841,16 @@ async function disconnectChannel(channelId) {
   }
 }
 
+function openChannelLink(channelId) {
+  const connection = connectionMap().get(channelId);
+  const link = getConnectionLink(connection);
+  if (!link) {
+    window.showToast?.("This channel link is not ready yet.", "info");
+    return;
+  }
+  window.open(link, "_blank", "noopener");
+}
+
 function closeChannelWizard() {
   wizardChannelId = "";
   wizardConnection = null;
@@ -822,6 +862,7 @@ function closeChannelWizard() {
 
 window.openChannelWizard = (channelId, connectNow) =>
   refreshWizard(channelId, connectNow);
+window.openChannelLink = openChannelLink;
 window.disconnectChannel = disconnectChannel;
 window.closeChannelWizard = closeChannelWizard;
 

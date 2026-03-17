@@ -10,6 +10,10 @@ const { createChannelInboxStore } = require("./channel-inbox-store");
 const createTelegramConnector = require("./connectors/telegram-connector");
 const createWhatsAppConnector = require("./connectors/whatsapp-connector");
 const createWebchatConnector = require("./connectors/webchat-connector");
+const {
+  appendBotKnowledgeContext,
+  normalizeBotSystemPrompt,
+} = require("./bot-policy");
 const { safeText } = require("./channel-utils");
 
 const CHANNEL_PROMPTS = {
@@ -35,7 +39,13 @@ function buildBotSnapshot(bot = {}) {
     model: safeText(bot.model, "Llama 3"),
     systemPrompt: safeText(bot.systemPrompt),
     cat: safeText(bot.cat, "support"),
+    desc: safeText(bot.desc),
     emoji: safeText(bot.emoji, "🤖"),
+    templateName: safeText(bot.templateName),
+    kbFiles: Array.isArray(bot.kbFiles) ? [...bot.kbFiles] : [],
+    kbUrls: Array.isArray(bot.kbUrls) ? [...bot.kbUrls] : [],
+    kbQA: Array.isArray(bot.kbQA) ? bot.kbQA.map((item) => ({ ...item })) : [],
+    scopePolicyVersion: Number(bot.scopePolicyVersion) || 0,
     ownerUserId: safeText(bot.ownerUserId || bot.userId, "anonymous"),
   };
 }
@@ -231,9 +241,19 @@ function createChannelConnectorService(dependencies = {}) {
     const isFirstTurn = session.messages.length === 0;
     session.messages.push({ role: "user", content: inputText });
 
-    const promptBase =
-      safeText(runtimeBot.systemPrompt) ||
-      `You are ${runtimeBot.name || "a helpful assistant"}.`;
+    const promptBase = appendBotKnowledgeContext(
+      normalizeBotSystemPrompt(runtimeBot.systemPrompt, {
+        name: runtimeBot.name || "Bot",
+        category: runtimeBot.cat || "support",
+        description: runtimeBot.desc || "",
+        templateName: runtimeBot.templateName || "",
+      }) || `You are ${runtimeBot.name || "a helpful assistant"}.`,
+      {
+        kbFiles: runtimeBot.kbFiles,
+        kbUrls: runtimeBot.kbUrls,
+        kbQA: runtimeBot.kbQA,
+      },
+    );
     const channelPrompt = [
       promptBase,
       CHANNEL_PROMPTS[channel] || "",

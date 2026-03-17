@@ -24,10 +24,31 @@
   const sessionKey = `sharp_widget_session_${botId}`;
   const visitorId = getOrCreateVisitorId(visitorKey);
   let sessionId = localStorage.getItem(sessionKey) || "";
+  let resolvedBotName = botName;
 
   injectStyles(primaryColor, alignRight);
   const ui = buildWidgetShell(botName, alignRight);
   wireInteractions(ui);
+
+  fetch(
+    `${apiBase}/api/bots/${encodeURIComponent(botId)}/channel-connections/webchat/status`,
+  )
+    .then((res) => res.json().catch(() => ({})))
+    .then((data) => {
+      const nextName = String(
+        data?.botSnapshot?.name ||
+          data?.metadata?.brandName ||
+          data?.metadata?.botName ||
+          botName,
+      ).trim();
+      if (!nextName) return;
+      resolvedBotName = nextName;
+      ui.title.textContent = nextName;
+      ui.welcome.innerHTML = renderRichTextHtml(
+        `Hi, this is ${resolvedBotName}. How can I help?`,
+      );
+    })
+    .catch(() => {});
 
   function wireInteractions(state) {
     const {
@@ -55,7 +76,7 @@
     function addMessage(role, text) {
       const item = document.createElement("div");
       item.className = `sharp-msg sharp-msg-${role}`;
-      item.textContent = text;
+      item.innerHTML = renderRichTextHtml(text);
       messages.appendChild(item);
       messages.scrollTop = messages.scrollHeight;
     }
@@ -149,7 +170,9 @@
     messages.className = "sharp-widget-messages";
     const welcome = document.createElement("div");
     welcome.className = "sharp-msg sharp-msg-assistant";
-    welcome.textContent = `Hi, this is ${name}. How can I help?`;
+    welcome.innerHTML = renderRichTextHtml(
+      `Hi, this is ${name}. How can I help?`,
+    );
     messages.appendChild(welcome);
 
     const typing = document.createElement("div");
@@ -189,6 +212,8 @@
     return {
       root,
       panel,
+      title,
+      welcome,
       toggleButton,
       closeButton,
       input,
@@ -216,9 +241,16 @@
       .sharp-widget-title { font-size: 14px; font-weight: 700; }
       .sharp-widget-close { border: 0; background: transparent; color: #fff; font-size: 16px; cursor: pointer; }
       .sharp-widget-messages { flex: 1; overflow-y: auto; padding: 12px; background: #f7f7fb; display: flex; flex-direction: column; gap: 8px; }
-      .sharp-msg { max-width: 85%; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+      .sharp-msg { max-width: 85%; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.4; word-break: break-word; }
       .sharp-msg-user { margin-left: auto; background: ${color}; color: #fff; border-bottom-right-radius: 4px; }
       .sharp-msg-assistant { margin-right: auto; background: #fff; color: #1f2937; border: 1px solid rgba(0,0,0,.08); border-bottom-left-radius: 4px; }
+      .sharp-rich-text { display: grid; gap: 8px; }
+      .sharp-rich-text p, .sharp-rich-text ul, .sharp-rich-text ol, .sharp-rich-text pre { margin: 0; }
+      .sharp-rich-text ul, .sharp-rich-text ol { padding-left: 18px; }
+      .sharp-rich-text code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; background: rgba(15,23,42,.08); padding: 2px 5px; border-radius: 5px; }
+      .sharp-rich-text pre { overflow-x: auto; background: #111827; color: #f9fafb; border-radius: 8px; padding: 10px 12px; }
+      .sharp-rich-text pre code { background: transparent; padding: 0; display: block; white-space: pre; color: inherit; }
+      .sharp-rich-text a { color: ${color}; }
       .sharp-widget-typing { padding: 0 12px 8px; font-size: 12px; color: #6b7280; background: #f7f7fb; }
       .sharp-widget-input-wrap { display: flex; gap: 8px; padding: 10px; border-top: 1px solid rgba(0,0,0,.08); background: #fff; }
       .sharp-widget-input { flex: 1; resize: none; border: 1px solid rgba(0,0,0,.16); border-radius: 10px; padding: 8px 10px; min-height: 36px; max-height: 90px; font-size: 13px; outline: none; }
@@ -235,5 +267,91 @@
     id = `${Date.now().toString(36)}-${randomPart}`;
     localStorage.setItem(storageKey, id);
     return id;
+  }
+
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildInlineHtml(text) {
+    let html = escapeHtml(text);
+    html = html.replace(
+      /`([^`\n]+)`/g,
+      (_match, code) => `<code>${code}</code>`,
+    );
+    html = html.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_match, label, url) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+    );
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(
+      /(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g,
+      "$1<em>$2</em>",
+    );
+    return html;
+  }
+
+  function renderRichTextHtml(raw) {
+    const source = String(raw || "")
+      .replace(/\r\n/g, "\n")
+      .trim();
+    if (!source) return "";
+
+    const codeBlocks = [];
+    const tokenized = source.replace(
+      /```([\w-]+)?\n([\s\S]*?)```/g,
+      (_match, language, code) => {
+        const token = `__CODE_BLOCK_${codeBlocks.length}__`;
+        codeBlocks.push({
+          token,
+          html: `<div class="sharp-rich-text"><pre><code${language ? ` data-lang="${escapeHtml(language)}"` : ""}>${escapeHtml(code.replace(/\n$/, ""))}</code></pre></div>`,
+        });
+        return token;
+      },
+    );
+
+    const blocks = tokenized
+      .split(/\n{2,}/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const html = blocks
+      .map((block) => {
+        const lines = block.split("\n").map((line) => line.trim());
+        const isBulletList = lines.every((line) => /^[-*]\s+/.test(line));
+        const isOrderedList = lines.every((line) => /^\d+\.\s+/.test(line));
+
+        if (isBulletList) {
+          return `<ul>${lines
+            .map(
+              (line) =>
+                `<li>${buildInlineHtml(line.replace(/^[-*]\s+/, ""))}</li>`,
+            )
+            .join("")}</ul>`;
+        }
+        if (isOrderedList) {
+          return `<ol>${lines
+            .map(
+              (line) =>
+                `<li>${buildInlineHtml(line.replace(/^\d+\.\s+/, ""))}</li>`,
+            )
+            .join("")}</ol>`;
+        }
+        if (/^__CODE_BLOCK_\d+__$/.test(block)) {
+          return block;
+        }
+        return `<p>${buildInlineHtml(block).replace(/\n/g, "<br />")}</p>`;
+      })
+      .join("");
+
+    return `<div class="sharp-rich-text">${codeBlocks.reduce(
+      (result, block) => result.replace(block.token, block.html),
+      html,
+    )}</div>`;
   }
 })();

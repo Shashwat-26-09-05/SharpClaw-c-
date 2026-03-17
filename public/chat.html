@@ -108,7 +108,6 @@
         border-radius: 18px;
         line-height: 1.7;
         font-size: 15px;
-        white-space: pre-wrap;
       }
 
       .chat-msg.user {
@@ -119,6 +118,52 @@
       .chat-msg.assistant {
         background: rgba(99, 102, 241, 0.08);
         border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .sharp-rich-text {
+        display: grid;
+        gap: 10px;
+      }
+
+      .sharp-rich-text p,
+      .sharp-rich-text ul,
+      .sharp-rich-text ol,
+      .sharp-rich-text pre {
+        margin: 0;
+      }
+
+      .sharp-rich-text ul,
+      .sharp-rich-text ol {
+        padding-left: 20px;
+      }
+
+      .sharp-rich-text code {
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        font-size: 0.92em;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+
+      .sharp-rich-text pre {
+        overflow-x: auto;
+        background: rgba(0, 0, 0, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+
+      .sharp-rich-text pre code {
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        display: block;
+        white-space: pre;
+      }
+
+      .sharp-rich-text a {
+        color: #facc15;
       }
 
       .chat-input-row {

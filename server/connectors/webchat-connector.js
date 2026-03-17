@@ -25,6 +25,7 @@ function createWebchatConnector(runtime) {
         authMode: "instant",
         canReply: false,
         metadata: {
+          botName: bot.name || "Assistant",
           shareUrl,
           hostedChatUrl: shareUrl,
           embedUrl,
@@ -90,6 +91,7 @@ function createWebchatConnector(runtime) {
         healthState: "healthy",
         canReply: false,
         metadata: {
+          botName: bot.name || "Assistant",
           shareUrl,
           hostedChatUrl: shareUrl,
           embedUrl,

@@ -31,6 +31,11 @@ const rateLimit = require("express-rate-limit");
 const {
   createChannelConnectorService,
 } = require("./channel-connector-service");
+const {
+  appendBotKnowledgeContext,
+  STRICT_BOT_SCOPE_POLICY_VERSION,
+  normalizeBotSystemPrompt,
+} = require("./bot-policy");
 
 // ── AI SDK Imports ────────────────────────────────────────────────────────────
 
@@ -228,6 +233,8 @@ const FIRESTORE_DATABASE_ID =
   "(default)";
 const FIRESTORE_USAGE_COLLECTION =
   process.env.FIRESTORE_USAGE_COLLECTION || "usageUsers";
+const FIRESTORE_BOTS_COLLECTION =
+  process.env.FIRESTORE_BOTS_COLLECTION || "bots";
 const FIRESTORE_WEBCHAT_CONFIGS_COLLECTION =
   process.env.FIRESTORE_WEBCHAT_CONFIGS_COLLECTION || "webchatConfigs";
 const ENABLE_USAGE_FIRESTORE =
@@ -432,6 +439,96 @@ function initUsageFirestore() {
 }
 
 initUsageFirestore();
+
+async function backfillFirestoreBotScopePolicies() {
+  if (!firestoreDb || process.env.NODE_ENV === "test") return;
+
+  try {
+    const snapshot = await firestoreDb
+      .collection(FIRESTORE_BOTS_COLLECTION)
+      .get();
+    let updatedCount = 0;
+
+    for (const entry of snapshot.docs) {
+      const bot = entry.data() || {};
+      const nextPrompt = sanitizeBotSystemPrompt(
+        bot.systemPrompt,
+        bot.name || "Bot",
+        bot.cat || "support",
+        bot.desc || "",
+        bot.templateName || "",
+      );
+      const currentPrompt = String(bot.systemPrompt || "").trim();
+      const currentVersion = Number(bot.scopePolicyVersion || 0);
+
+      if (
+        nextPrompt === currentPrompt &&
+        currentVersion >= STRICT_BOT_SCOPE_POLICY_VERSION
+      ) {
+        continue;
+      }
+
+      await entry.ref.set(
+        {
+          systemPrompt: nextPrompt,
+          scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
+        },
+        { merge: true },
+      );
+      updatedCount += 1;
+    }
+
+    if (updatedCount > 0) {
+      console.log(
+        `[Bot Scope] Upgraded ${updatedCount} persisted bot prompt${updatedCount === 1 ? "" : "s"} in Firestore.`,
+      );
+    }
+
+    const webchatSnapshot = await firestoreDb
+      .collection(FIRESTORE_WEBCHAT_CONFIGS_COLLECTION)
+      .get();
+    let updatedWebchatCount = 0;
+
+    for (const entry of webchatSnapshot.docs) {
+      const cfg = entry.data() || {};
+      const nextPrompt = sanitizeBotSystemPrompt(
+        cfg.systemPrompt,
+        cfg.name || "Bot",
+        cfg.cat || "support",
+        cfg.desc || "",
+        cfg.templateName || "",
+      );
+      const currentPrompt = String(cfg.systemPrompt || "").trim();
+      const currentVersion = Number(cfg.scopePolicyVersion || 0);
+
+      if (
+        nextPrompt === currentPrompt &&
+        currentVersion >= STRICT_BOT_SCOPE_POLICY_VERSION
+      ) {
+        continue;
+      }
+
+      await entry.ref.set(
+        {
+          systemPrompt: nextPrompt,
+          scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
+        },
+        { merge: true },
+      );
+      updatedWebchatCount += 1;
+    }
+
+    if (updatedWebchatCount > 0) {
+      console.log(
+        `[Bot Scope] Upgraded ${updatedWebchatCount} persisted webchat prompt${updatedWebchatCount === 1 ? "" : "s"} in Firestore.`,
+      );
+    }
+  } catch (err) {
+    console.warn("[Bot Scope] Firestore prompt backfill failed:", err.message);
+  }
+}
+
+void backfillFirestoreBotScopePolicies();
 
 const usageStore = normalizeUsageMap(readJsonFile(USAGE_STORE_FILE, []));
 let usagePersistTimer = null;
@@ -1841,7 +1938,9 @@ app.post("/api/whatsapp/connect", async (req, res) => {
   WhatsApp.initWhatsApp(async (message, sender) => {
     const bot = botId ? getBotById(botId) : null;
     const runtimeModel = bot?.model || "Llama 3";
-    const runtimePrompt = bot?.systemPrompt || "You are SharpClaw on WhatsApp.";
+    const runtimePrompt = bot
+      ? buildRuntimeBotPrompt(bot)
+      : "You are SharpClaw on WhatsApp.";
     const sessionKey = `wa-${bot?.id || "global"}-${sender}`;
     const session = getSession(sessionKey);
     const inputText = String(message || "").trim();
@@ -2114,30 +2213,80 @@ function normalizeBotModelLabel(raw) {
   return input;
 }
 
-function buildDefaultBotSystemPrompt(name, category) {
-  const safeName = String(name || "this bot").trim() || "this bot";
-  const safeCategory = String(category || "support").trim() || "support";
-  return `You are an expert ${safeCategory} assistant for ${safeName}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
+function sanitizeBotSystemPrompt(
+  prompt,
+  name,
+  category,
+  description = "",
+  templateName = "",
+) {
+  return normalizeBotSystemPrompt(prompt, {
+    name,
+    category,
+    description,
+    templateName,
+  }).slice(0, 4000);
 }
 
-function sanitizeBotSystemPrompt(prompt, name, category) {
-  const trimmed = String(prompt || "").trim();
-  if (trimmed) return trimmed.slice(0, 4000);
-  return buildDefaultBotSystemPrompt(name, category).slice(0, 4000);
+function normalizeBotKnowledge(bot = {}) {
+  return {
+    kbFiles: Array.isArray(bot.kbFiles)
+      ? bot.kbFiles.map((item) => String(item || "").trim()).filter(Boolean)
+      : [],
+    kbUrls: Array.isArray(bot.kbUrls)
+      ? bot.kbUrls.map((item) => String(item || "").trim()).filter(Boolean)
+      : [],
+    kbQA: Array.isArray(bot.kbQA)
+      ? bot.kbQA
+          .filter((item) => item && typeof item === "object")
+          .map((item) => ({
+            q: String(item.q || "").trim(),
+            a: String(item.a || "").trim(),
+          }))
+          .filter((item) => item.q && item.a)
+      : [],
+  };
+}
+
+function buildRuntimeBotPrompt(bot = {}) {
+  const scopedPrompt = sanitizeBotSystemPrompt(
+    bot.systemPrompt,
+    bot.name,
+    bot.cat,
+    bot.desc || "",
+    bot.templateName || "",
+  );
+  return appendBotKnowledgeContext(scopedPrompt, normalizeBotKnowledge(bot));
 }
 
 function toPersistedWebchatConfig(bot) {
+  const knowledge = normalizeBotKnowledge(bot);
   return {
     id: String(bot.id || "").trim(),
     name: String(bot.name || "Bot")
       .trim()
       .slice(0, 80),
+    desc: String(bot.desc || "")
+      .trim()
+      .slice(0, 300),
+    cat: String(bot.cat || "support")
+      .trim()
+      .slice(0, 40),
     model: normalizeBotModelLabel(bot.model || "Llama 3"),
     systemPrompt: sanitizeBotSystemPrompt(
       bot.systemPrompt,
       bot.name || "Bot",
       bot.cat || "support",
+      bot.desc || "",
+      bot.templateName || "",
     ),
+    templateName: String(bot.templateName || "")
+      .trim()
+      .slice(0, 80),
+    kbFiles: knowledge.kbFiles,
+    kbUrls: knowledge.kbUrls,
+    kbQA: knowledge.kbQA,
+    scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
     ownerUserId: normalizeUsageId(bot.ownerUserId, "anonymous"),
     channels: {
       webchat: {
@@ -2169,14 +2318,27 @@ function hydrateWebchatConfigsIntoBotStore() {
         .trim()
         .slice(0, 80),
       emoji: "🤖",
-      desc: "",
-      cat: "support",
+      desc: String(cfg.desc || "")
+        .trim()
+        .slice(0, 300),
+      cat: String(cfg.cat || "support")
+        .trim()
+        .slice(0, 40),
       model: normalizeBotModelLabel(cfg.model || "Llama 3"),
       systemPrompt: sanitizeBotSystemPrompt(
         cfg.systemPrompt,
         cfg.name || "Bot",
-        "support",
+        cfg.cat || "support",
+        cfg.desc || "",
+        cfg.templateName || "",
       ),
+      templateName: String(cfg.templateName || "")
+        .trim()
+        .slice(0, 80),
+      kbFiles: Array.isArray(cfg.kbFiles) ? cfg.kbFiles : [],
+      kbUrls: Array.isArray(cfg.kbUrls) ? cfg.kbUrls : [],
+      kbQA: Array.isArray(cfg.kbQA) ? cfg.kbQA : [],
+      scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
       creativity: 50,
       responseLen: "medium",
       channels: {
@@ -2210,25 +2372,53 @@ function getBotOrFail(req, res) {
 }
 
 function upsertBotForChannelConnect(botId, payload = {}) {
-  const { name, model, systemPrompt, userId } = payload;
+  const {
+    name,
+    model,
+    systemPrompt,
+    userId,
+    desc,
+    cat,
+    templateName,
+    kbFiles,
+    kbUrls,
+    kbQA,
+  } = payload;
   const id = String(botId || "").trim();
   if (!id) return null;
+  const knowledge = normalizeBotKnowledge({ kbFiles, kbUrls, kbQA });
 
   let bot = botsStore.get(id);
   if (!bot) {
     bot = {
       id,
       name: (name && String(name).trim().slice(0, 80)) || "Bot",
+      desc: String(desc || "")
+        .trim()
+        .slice(0, 300),
+      cat:
+        String(cat || "support")
+          .trim()
+          .slice(0, 40) || "support",
       model: normalizeBotModelLabel(model || "Llama 3"),
       systemPrompt: sanitizeBotSystemPrompt(
         systemPrompt,
         name || "Bot",
-        "support",
+        cat || "support",
+        desc || "",
+        templateName || "",
       ),
       channels: {},
       messageCount: 0,
       active: true,
       ownerUserId: normalizeUsageId(userId, "anonymous"),
+      templateName: String(templateName || "")
+        .trim()
+        .slice(0, 80),
+      kbFiles: knowledge.kbFiles,
+      kbUrls: knowledge.kbUrls,
+      kbQA: knowledge.kbQA,
+      scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -2241,16 +2431,40 @@ function upsertBotForChannelConnect(botId, payload = {}) {
   if (model && String(model).trim()) {
     bot.model = normalizeBotModelLabel(model);
   }
+  if (desc !== undefined) {
+    bot.desc = String(desc || "")
+      .trim()
+      .slice(0, 300);
+  }
+  if (cat !== undefined) {
+    bot.cat =
+      String(cat || "")
+        .trim()
+        .slice(0, 40) || "support";
+  }
   if (userId) {
     bot.ownerUserId = normalizeUsageId(userId, "anonymous");
+  }
+  if (templateName !== undefined) {
+    bot.templateName = String(templateName || "")
+      .trim()
+      .slice(0, 80);
+  }
+  if (kbFiles !== undefined || kbUrls !== undefined || kbQA !== undefined) {
+    bot.kbFiles = knowledge.kbFiles;
+    bot.kbUrls = knowledge.kbUrls;
+    bot.kbQA = knowledge.kbQA;
   }
   if (systemPrompt !== undefined) {
     bot.systemPrompt = sanitizeBotSystemPrompt(
       systemPrompt,
       bot.name,
       bot.cat || "support",
+      bot.desc || "",
+      bot.templateName || "",
     );
   }
+  bot.scopePolicyVersion = STRICT_BOT_SCOPE_POLICY_VERSION;
 
   return bot;
 }
@@ -2935,9 +3149,15 @@ app.post("/api/bots", (req, res) => {
     creativity,
     responseLen,
     userId,
+    templateId,
+    templateName,
+    kbFiles,
+    kbUrls,
+    kbQA,
   } = req.body;
   if (!name || !name.trim())
     return res.status(400).json({ error: "name is required" });
+  const knowledge = normalizeBotKnowledge({ kbFiles, kbUrls, kbQA });
 
   const bot = {
     id: crypto.randomUUID(),
@@ -2946,7 +3166,13 @@ app.post("/api/bots", (req, res) => {
     desc: (desc || "").slice(0, 300),
     cat: cat || "other",
     model: normalizeBotModelLabel(model || "Llama 3"),
-    systemPrompt: sanitizeBotSystemPrompt(systemPrompt, name, cat),
+    systemPrompt: sanitizeBotSystemPrompt(
+      systemPrompt,
+      name,
+      cat,
+      desc,
+      templateName,
+    ),
     creativity: Math.min(100, Math.max(0, parseInt(creativity) || 50)),
     responseLen: ["short", "medium", "long"].includes(responseLen)
       ? responseLen
@@ -2954,6 +3180,16 @@ app.post("/api/bots", (req, res) => {
     channels: {},
     active: true,
     ownerUserId: normalizeUsageId(userId, "anonymous"),
+    templateId: String(templateId || "")
+      .trim()
+      .slice(0, 120),
+    templateName: String(templateName || "")
+      .trim()
+      .slice(0, 80),
+    kbFiles: knowledge.kbFiles,
+    kbUrls: knowledge.kbUrls,
+    kbQA: knowledge.kbQA,
+    scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
     messageCount: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -2999,7 +3235,29 @@ app.put("/api/bots/:id", (req, res) => {
       req.body.systemPrompt,
       bot.name,
       bot.cat,
+      bot.desc || "",
+      bot.templateName || "",
     );
+  }
+  if (req.body.templateId !== undefined) {
+    bot.templateId = String(req.body.templateId || "")
+      .trim()
+      .slice(0, 120);
+  }
+  if (req.body.templateName !== undefined) {
+    bot.templateName = String(req.body.templateName || "")
+      .trim()
+      .slice(0, 80);
+  }
+  if (
+    req.body.kbFiles !== undefined ||
+    req.body.kbUrls !== undefined ||
+    req.body.kbQA !== undefined
+  ) {
+    const knowledge = normalizeBotKnowledge(req.body);
+    bot.kbFiles = knowledge.kbFiles;
+    bot.kbUrls = knowledge.kbUrls;
+    bot.kbQA = knowledge.kbQA;
   }
   if (req.body.creativity !== undefined) {
     bot.creativity = Math.min(
@@ -3021,6 +3279,7 @@ app.put("/api/bots/:id", (req, res) => {
   if (req.body.userId !== undefined) {
     bot.ownerUserId = normalizeUsageId(req.body.userId, bot.ownerUserId);
   }
+  bot.scopePolicyVersion = STRICT_BOT_SCOPE_POLICY_VERSION;
   bot.updatedAt = Date.now();
   botsStore.set(bot.id, bot);
   syncWebchatConfig(bot);
@@ -3282,7 +3541,7 @@ app.post("/api/bots/:id/channels/telegram", async (req, res) => {
     async (text, senderId) => {
       const session = getSession(`${bot.id}-${senderId}`);
       session.messages.push({ role: "user", content: text });
-      const telegramPrompt = `${bot.systemPrompt || `You are ${bot.name}.`}
+      const telegramPrompt = `${buildRuntimeBotPrompt(bot)}
 
 Channel Context: Telegram chat.
 - Keep responses concise and mobile-friendly.
@@ -3895,8 +4154,7 @@ app.post("/api/bots/:id/message", async (req, res) => {
   const messages = [
     {
       role: "system",
-      content:
-        bot.systemPrompt || `You are ${bot.name}, a helpful AI assistant.`,
+      content: buildRuntimeBotPrompt(bot),
     },
     { role: "user", content: message },
   ];

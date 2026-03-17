@@ -49,9 +49,6 @@
         word-wrap: break-word;
         overflow-wrap: anywhere;
         word-break: break-word;
-        white-space: pre-wrap;
-        max-height: 400px;
-        overflow-y: auto;
       }
 
       .preview-msg.ai {
@@ -73,6 +70,52 @@
         background: rgba(239, 44, 44, 0.1);
         border-color: rgba(239, 44, 44, 0.2);
         color: #a5b4fc;
+      }
+
+      .sharp-rich-text {
+        display: grid;
+        gap: 10px;
+      }
+
+      .sharp-rich-text p,
+      .sharp-rich-text ul,
+      .sharp-rich-text ol,
+      .sharp-rich-text pre {
+        margin: 0;
+      }
+
+      .sharp-rich-text ul,
+      .sharp-rich-text ol {
+        padding-left: 20px;
+      }
+
+      .sharp-rich-text code {
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        font-size: 0.92em;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+
+      .sharp-rich-text pre {
+        overflow-x: auto;
+        background: rgba(0, 0, 0, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 10px;
+        padding: 12px 14px;
+      }
+
+      .sharp-rich-text pre code {
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        display: block;
+        white-space: pre;
+      }
+
+      .sharp-rich-text a {
+        color: #facc15;
       }
 
       .typing-dots {
@@ -1785,6 +1828,11 @@
       import { auth, db } from "./firebase.js?v=20260309b";
       import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
       import { MARKETPLACE_TEMPLATES } from "./bots_data.js";
+      import {
+        appendBotKnowledgeContext,
+        normalizeBotSystemPrompt,
+      } from "./bot-policy.js";
+      import { setRichTextContent } from "./chat-rich-text.js";
 
       // ── State ──────────────────────────────────────────────────────────
       let currentStep = 1;
@@ -2030,6 +2078,40 @@
 
       let selectedTemplateId = null;
 
+      function resetKnowledgeState() {
+        kbFiles.length = 0;
+        kbUrls.length = 0;
+        kbQA.length = 0;
+      }
+
+      function syncKnowledgeLists() {
+        renderKbList("kbFilesList", kbFiles, "file");
+        renderKbList("kbUrlList", kbUrls, "url");
+        renderKbList(
+          "kbQaList",
+          kbQA.map((x) => x.q + " → " + x.a),
+          "qa",
+        );
+      }
+
+      function loadKnowledgeState(bot = {}) {
+        resetKnowledgeState();
+        (Array.isArray(bot.kbFiles) ? bot.kbFiles : []).forEach((item) => {
+          const value = String(item || "").trim();
+          if (value) kbFiles.push(value);
+        });
+        (Array.isArray(bot.kbUrls) ? bot.kbUrls : []).forEach((item) => {
+          const value = String(item || "").trim();
+          if (value && !kbUrls.includes(value)) kbUrls.push(value);
+        });
+        (Array.isArray(bot.kbQA) ? bot.kbQA : []).forEach((item) => {
+          const q = String(item?.q || "").trim();
+          const a = String(item?.a || "").trim();
+          if (q && a) kbQA.push({ q, a });
+        });
+        syncKnowledgeLists();
+      }
+
       // ── Auth & Init ─────────────────────────────────────────────────────
       onAuthStateChanged(auth, async (user) => {
         if (!user) return (window.location.href = "login.html");
@@ -2041,6 +2123,8 @@
         if (editingId) {
           const bot = await BotStore.get(editingId);
           if (bot) {
+            selectedTemplateId = bot.templateId || null;
+            loadKnowledgeState(bot);
             document.getElementById("pageTitle").textContent = "Edit Bot";
             document.getElementById("botName").value = bot.name || "";
             document.getElementById("botDesc").value = bot.desc || "";
@@ -2062,6 +2146,10 @@
         } else if (tmplId) {
           const t = MARKETPLACE_TEMPLATES.find((x) => x.id === tmplId);
           if (t) {
+            selectedTemplateId = t.id;
+            loadKnowledgeState({
+              kbUrls: t.refUrl ? [t.refUrl] : [],
+            });
             const providedName = params.get("name");
             const finalName = providedName ? providedName : t.name;
             document.getElementById("botName").value = finalName;
@@ -2078,8 +2166,7 @@
             selectedModel = normalizeModelLabel(t.model || "Llama 3");
 
             if (t.refUrl) {
-              kbUrls.push(t.refUrl);
-              renderKbList("kbUrlList", kbUrls, "url");
+              syncKnowledgeLists();
             }
 
             document.getElementById("editConfigBtn").style.display = "block";
@@ -2095,8 +2182,7 @@
           document.getElementById("modeSelectionContainer").style.display =
             "block";
           document.getElementById("wizardContainer").style.display = "none";
-          DEFAULT_REFS.forEach((url) => kbUrls.push(url));
-          renderKbList("kbUrlList", kbUrls, "url");
+          loadKnowledgeState({ kbUrls: DEFAULT_REFS });
         } else {
           document.getElementById("modeSelectionContainer").style.display =
             "none";
@@ -2438,9 +2524,40 @@
         const name = document.getElementById("botName")?.value || "Bot";
         const greetingEl = document.getElementById("previewGreeting");
         if (greetingEl)
-          greetingEl.textContent = `Hi! I'm ${name} ${selectedEmoji}. Send me a message to test me!`;
+          renderPreviewMessage(
+            greetingEl,
+            `Hi! I'm ${name} ${selectedEmoji}. Send me a message to test me!`,
+          );
       }
       window.updatePreview = updatePreview;
+
+      function getSelectedTemplateMeta() {
+        return selectedTemplateId
+          ? MARKETPLACE_TEMPLATES.find((item) => item.id === selectedTemplateId)
+          : null;
+      }
+
+      function buildScopedPrompt(basePrompt) {
+        const template = getSelectedTemplateMeta();
+        return normalizeBotSystemPrompt(basePrompt, {
+          name: document.getElementById("botName").value.trim(),
+          category: document.getElementById("botCat").value,
+          description: document.getElementById("botDesc").value.trim(),
+          templateName: template?.name || "",
+        });
+      }
+
+      function buildPreviewPrompt(basePrompt) {
+        return appendBotKnowledgeContext(buildScopedPrompt(basePrompt), {
+          kbFiles,
+          kbUrls,
+          kbQA,
+        });
+      }
+
+      function renderPreviewMessage(element, text) {
+        setRichTextContent(element, text);
+      }
 
       const API_BASE =
         window.location.protocol === "file:"
@@ -2466,25 +2583,10 @@
         chat.scrollTop = chat.scrollHeight;
 
         try {
-          let sp =
+          let basePrompt =
             document.getElementById("systemPrompt").value ||
             `You are ${document.getElementById("botName").value || "a helpful bot"}.`;
-
-          // Bundle Knowledge Base into the system prompt for the preview
-          let kbText = "";
-          if (kbFiles.length > 0)
-            kbText += `\n- Reference Files: ${kbFiles.join(", ")}`;
-          if (kbUrls.length > 0)
-            kbText += `\n- Reference URLs: ${kbUrls.join(", ")}`;
-          if (kbQA.length > 0) {
-            kbText +=
-              `\n- Q&A Knowledge:\n` +
-              kbQA.map((x) => `Q: ${x.q}\nA: ${x.a}`).join("\n");
-          }
-
-          if (kbText) {
-            sp += `\n\nYou have access to the following knowledge base. Use this information to answer accurately:\n${kbText}`;
-          }
+          const sp = buildPreviewPrompt(basePrompt);
 
           const res = await fetch(`${API_BASE}/chat`, {
             method: "POST",
@@ -2527,7 +2629,7 @@
                     "";
                   if (token) {
                     text += token;
-                    load.textContent = text;
+                    renderPreviewMessage(load, text);
                     chat.scrollTop = chat.scrollHeight;
                   }
 
@@ -2540,7 +2642,7 @@
                     e.message.includes("API error") ||
                     !e.message.includes("JSON")
                   ) {
-                    load.textContent = `Error: ${e.message}`;
+                    renderPreviewMessage(load, `Error: ${e.message}`);
                     load.classList.add("error");
                   }
                 }
@@ -2548,12 +2650,18 @@
             });
           }
           if (!text && !load.classList.contains("error")) {
-            load.textContent =
-              "The AI returned an empty response. Please check your system prompt or API keys.";
+            renderPreviewMessage(
+              load,
+              "The AI returned an empty response. Please check your system prompt or API keys.",
+            );
           }
         } catch (err) {
           console.error("Preview error:", err);
-          load.textContent = `Error: ${err.message}. Make sure the server is running and your API keys are valid.`;
+          renderPreviewMessage(
+            load,
+            `Error: ${err.message}. Make sure the server is running and your API keys are valid.`,
+          );
+          load.classList.add("error");
         }
       }
       window.sendPreview = sendPreview;
@@ -2583,6 +2691,7 @@
       // ── Save / Launch ──────────────────────────────────────────────────
       async function getBotData() {
         const existing = editingId ? await BotStore.get(editingId) : null;
+        const template = getSelectedTemplateMeta();
         return {
           id: editingId || crypto.randomUUID(),
           name: document.getElementById("botName").value.trim() || "My Bot",
@@ -2590,7 +2699,11 @@
           desc: document.getElementById("botDesc").value.trim(),
           cat: document.getElementById("botCat").value,
           model: selectedModel,
-          systemPrompt: document.getElementById("systemPrompt").value.trim(),
+          systemPrompt: buildScopedPrompt(
+            document.getElementById("systemPrompt").value.trim(),
+          ),
+          templateId: selectedTemplateId || existing?.templateId || "",
+          templateName: template?.name || existing?.templateName || "",
           creativity: creativityVal,
           responseLen,
           kbFiles,

@@ -14,6 +14,11 @@ import {
   signOut,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { MARKETPLACE_TEMPLATES } from "./bots_data.js";
+import {
+  STRICT_BOT_SCOPE_POLICY_VERSION,
+  buildDefaultBotSystemPrompt,
+  normalizeBotSystemPrompt,
+} from "./bot-policy.js";
 
 function isFirestorePermissionError(err) {
   if (!err) return false;
@@ -59,15 +64,83 @@ function normalizeBotModelLabel(raw) {
   return model;
 }
 
-function defaultPromptForBot({ name, cat }) {
-  const safeName = String(name || "this bot").trim() || "this bot";
-  const safeCat = String(cat || "support").trim() || "support";
-  return `You are an expert ${safeCat} assistant for ${safeName}. Provide clear, accurate, actionable responses and stay strictly within this domain unless the user asks otherwise.`;
-}
-
 // ─── Bot Store (Firestore) ───────────────────────────────────
 const BotStore = {
   lastGetError: null,
+
+  normalizeBotRecord(bot = {}) {
+    const name =
+      String(bot.name || "")
+        .trim()
+        .slice(0, 80) || "My Bot";
+    const cat =
+      String(bot.cat || "support")
+        .trim()
+        .slice(0, 40) || "support";
+    const desc = String(bot.desc || "")
+      .trim()
+      .slice(0, 300);
+    const kbFiles = Array.isArray(bot.kbFiles)
+      ? bot.kbFiles.map((item) => String(item || "").trim()).filter(Boolean)
+      : [];
+    const kbUrls = Array.isArray(bot.kbUrls)
+      ? bot.kbUrls.map((item) => String(item || "").trim()).filter(Boolean)
+      : [];
+    const kbQA = Array.isArray(bot.kbQA)
+      ? bot.kbQA
+          .filter((item) => item && typeof item === "object")
+          .map((item) => ({
+            q: String(item.q || "").trim(),
+            a: String(item.a || "").trim(),
+          }))
+          .filter((item) => item.q && item.a)
+      : [];
+
+    return {
+      ...bot,
+      name,
+      cat,
+      desc,
+      kbFiles,
+      kbUrls,
+      kbQA,
+      model: normalizeBotModelLabel(bot.model),
+      systemPrompt: normalizeBotSystemPrompt(
+        String(bot.systemPrompt || "").trim(),
+        {
+          name,
+          category: cat,
+          description: desc,
+          templateName: String(bot.templateName || "").trim(),
+        },
+      ),
+      scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
+    };
+  },
+
+  repairBotPrompt(bot = {}) {
+    const normalized = this.normalizeBotRecord(bot);
+    const needsRepair =
+      normalized.systemPrompt !== String(bot.systemPrompt || "").trim() ||
+      Number(bot.scopePolicyVersion || 0) < STRICT_BOT_SCOPE_POLICY_VERSION;
+
+    if (needsRepair && auth.currentUser && String(normalized.id || "").trim()) {
+      setDoc(
+        doc(db, "bots", normalized.id),
+        {
+          systemPrompt: normalized.systemPrompt,
+          scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
+          templateId: normalized.templateId || "",
+          templateName: normalized.templateName || "",
+        },
+        { merge: true },
+      ).catch((err) => {
+        console.warn("[BotStore] Failed to repair bot prompt:", err);
+      });
+    }
+
+    return normalized;
+  },
 
   async getAll() {
     if (!auth.currentUser) return [];
@@ -78,7 +151,7 @@ const BotStore = {
       );
       const snapshot = await getDocs(q);
       return snapshot.docs
-        .map((d) => ({ ...d.data(), id: d.id }))
+        .map((d) => this.repairBotPrompt({ ...d.data(), id: d.id }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     } catch (e) {
       console.error("[BotStore] getAll failed:", e);
@@ -97,7 +170,9 @@ const BotStore = {
     try {
       const docRef = doc(db, "bots", safeId);
       const snap = await getDoc(docRef);
-      if (snap.exists()) return { ...snap.data(), id: snap.id };
+      if (snap.exists()) {
+        return this.repairBotPrompt({ ...snap.data(), id: snap.id });
+      }
 
       // Fallback for legacy/misaligned data paths: scan the signed-in user's bots.
       if (!auth.currentUser) return null;
@@ -109,7 +184,9 @@ const BotStore = {
       const ownerDoc = byOwnerSnapshot.docs.find(
         (d) => d.id === safeId || String(d.data()?.id || "").trim() === safeId,
       );
-      if (ownerDoc) return { ...ownerDoc.data(), id: ownerDoc.id };
+      if (ownerDoc) {
+        return this.repairBotPrompt({ ...ownerDoc.data(), id: ownerDoc.id });
+      }
       this.lastGetError = {
         code: "not-found",
         message: "No bot found for this id",
@@ -129,30 +206,24 @@ const BotStore = {
     if (!auth.currentUser) throw new Error("Not authenticated");
     const id = bot.id || crypto.randomUUID();
     const docRef = doc(db, "bots", id);
-    const name =
-      String(bot.name || "")
-        .trim()
-        .slice(0, 80) || "My Bot";
-    const cat =
-      String(bot.cat || "support")
-        .trim()
-        .slice(0, 40) || "support";
-    const systemPrompt = String(bot.systemPrompt || "").trim();
+    const normalized = this.normalizeBotRecord({ ...bot, id });
+    const name = normalized.name;
+    const cat = normalized.cat;
 
     // Ensure required fields
     const data = {
       ...bot,
+      ...normalized,
       id,
       name,
       cat,
-      desc: String(bot.desc || "")
-        .trim()
-        .slice(0, 300),
-      model: normalizeBotModelLabel(bot.model),
-      systemPrompt: (systemPrompt || defaultPromptForBot({ name, cat })).slice(
-        0,
-        4000,
-      ),
+      desc: normalized.desc,
+      model: normalized.model,
+      systemPrompt: (
+        normalized.systemPrompt ||
+        buildDefaultBotSystemPrompt({ name, category: cat })
+      ).slice(0, 4000),
+      scopePolicyVersion: STRICT_BOT_SCOPE_POLICY_VERSION,
       responseLen: ["short", "medium", "long"].includes(bot.responseLen)
         ? bot.responseLen
         : "medium",
