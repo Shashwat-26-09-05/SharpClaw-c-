@@ -52,6 +52,12 @@ let wizardPollTimer = null;
 let wizardAutoCloseTimer = null;
 let wizardConnection = null;
 let wizardWhatsAppMode = "qr";
+let wizardWhatsAppGroups = [];
+let wizardWhatsAppGroupsLoading = false;
+let wizardWhatsAppScopeSaving = false;
+let wizardWhatsAppAutoLockTarget = "";
+let wizardWhatsAppDraftChatIds = [];
+let wizardWhatsAppDraftInitialized = false;
 
 const el = {
   title: document.getElementById("pageTitle"),
@@ -76,6 +82,9 @@ const el = {
   pairPhoneInput: document.getElementById("pairPhoneInput"),
   pairPhoneBtn: document.getElementById("pairPhoneBtn"),
   pairCodeBoxes: document.getElementById("pairCodeBoxes"),
+  whatsappScopeModal: document.getElementById("whatsappScopeModal"),
+  whatsappScopeStatus: document.getElementById("whatsappScopeStatus"),
+  whatsappScopeBody: document.getElementById("whatsappScopeBody"),
 };
 
 function defaultBotFromUrl() {
@@ -128,6 +137,54 @@ function getConnectionLink(connection) {
     connection?.metadata?.botUrl ||
     ""
   );
+}
+
+function normalizeWhatsAppChatIdList(list = []) {
+  return [
+    ...new Set(
+      (Array.isArray(list) ? list : [])
+        .map((item) => String(item || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+function getWhatsAppAllowedChatIds(connection = {}) {
+  const list = Array.isArray(connection?.metadata?.allowedChatIds)
+    ? connection.metadata.allowedChatIds
+    : [];
+  return normalizeWhatsAppChatIdList(list);
+}
+
+function getWhatsAppScopeNote(connection = {}) {
+  if (connection?.channel !== "whatsapp" || !connection?.connected) return "";
+  const allowedChatIds = getWhatsAppAllowedChatIds(connection);
+  if (allowedChatIds.length === 1) {
+    return "Replies are locked to 1 WhatsApp group.";
+  }
+  if (allowedChatIds.length > 1) {
+    return `Replies are locked to ${allowedChatIds.length} WhatsApp groups.`;
+  }
+  return "Replies are still limited to direct chats. Open Manage once to choose the WhatsApp groups this bot should answer in.";
+}
+
+function resetWhatsAppScopeState() {
+  wizardWhatsAppGroups = [];
+  wizardWhatsAppGroupsLoading = false;
+  wizardWhatsAppScopeSaving = false;
+  wizardWhatsAppAutoLockTarget = "";
+  wizardWhatsAppDraftChatIds = [];
+  wizardWhatsAppDraftInitialized = false;
+}
+
+function setWhatsAppDraftChatIds(chatIds = []) {
+  wizardWhatsAppDraftChatIds = normalizeWhatsAppChatIdList(chatIds);
+  wizardWhatsAppDraftInitialized = true;
+}
+
+function syncWhatsAppDraftChatIds(connection = wizardConnection) {
+  if (wizardWhatsAppDraftInitialized) return;
+  setWhatsAppDraftChatIds(getWhatsAppAllowedChatIds(connection));
 }
 
 function renderWizardSteps(items = []) {
@@ -354,12 +411,15 @@ function renderChannels() {
         ? `<button class="cta-btn cta-ghost" onclick="window.openChannelLink('${channel.id}')">Open Web Chat</button>`
         : "";
 
-    const note = connection.hasNotifications
+    const systemNote = connection.hasNotifications
       ? (connection.notifications || [])
           .filter((item) => !item.resolvedAt)
           .map((item) => escapeHtml(item.message))
           .join(" ")
       : connection.statusReason || "";
+    const scopeNote =
+      channel.id === "whatsapp" ? getWhatsAppScopeNote(connection) : "";
+    const note = [systemNote, scopeNote].filter(Boolean).join(" ");
 
     return `
       <article class="channel-wizard-card">
@@ -482,8 +542,9 @@ function clearWizardAutoClose() {
   }
 }
 
-function handleConnectedWizardState(channel, connection) {
+function legacyHandleConnectedWizardState(channel, connection) {
   if (!channel || !connection?.connected) return false;
+  if (channel.id === "whatsapp") return false;
   clearWizardPolling();
   clearWizardAutoClose();
   window.showToast?.(`${channel.name} connected`, "success", "✅");
@@ -506,6 +567,12 @@ function updatePairCode(code = "") {
 }
 
 async function loadWizardQr(channelId) {
+  if (channelId === "whatsapp" && wizardConnection?.connected) {
+    el.wizardQrPanel.style.display = "none";
+    el.wizardQrWrap.innerHTML = "";
+    return;
+  }
+
   if (channelId === "whatsapp" && wizardWhatsAppMode === "code") {
     el.wizardQrPanel.style.display = "none";
     el.wizardQrWrap.innerHTML = "";
@@ -564,7 +631,236 @@ function configureWizardLink(connection, channelId) {
   el.wizardOpenBtn.onclick = () => openChannelLink(channelId);
 }
 
-function renderWizardAction(channel, connection) {
+function openWhatsAppScopeModal() {
+  el.whatsappScopeModal?.classList.add("open");
+}
+
+function closeWhatsAppScopeModal() {
+  el.whatsappScopeModal?.classList.remove("open");
+  resetWhatsAppScopeState();
+  wizardChannelId = "";
+  wizardConnection = null;
+}
+
+function transitionToWhatsAppScopeModal(connection) {
+  clearWizardPolling();
+  clearWizardAutoClose();
+  el.modal.classList.remove("open");
+  wizardConnection = connection;
+  openWhatsAppScopeModal();
+}
+
+function legacyRenderWhatsAppScopePanel(connection = wizardConnection) {
+  const status = el.whatsappScopeStatus;
+  const body = el.whatsappScopeBody;
+  if (!status || !body) return;
+
+  if (wizardChannelId !== "whatsapp" || !connection?.connected) {
+    status.textContent = "Loading your WhatsApp groups…";
+    body.innerHTML = "";
+    return;
+  }
+
+  status.textContent =
+    "Choose the one WhatsApp group this bot is allowed to reply in.";
+  const selectedChatId = getWhatsAppAllowedChatIds(connection)[0] || "";
+  const selectedGroup =
+    wizardWhatsAppGroups.find((item) => item.id === selectedChatId) || null;
+
+  if (wizardWhatsAppGroupsLoading) {
+    status.textContent = "Loading your WhatsApp groups…";
+    body.innerHTML = `
+      <div class="scope-intro">
+        WhatsApp is connected. We are loading your groups so this bot can
+        be locked to just one of them.
+      </div>
+    `;
+    return;
+  }
+
+  if (!wizardWhatsAppGroups.length) {
+    status.textContent = "No WhatsApp groups found yet.";
+    body.innerHTML = `
+      <div class="scope-intro">
+        WhatsApp is connected. The last step is choosing the one group this
+        bot is allowed to reply in.
+      </div>
+      <div class="scope-empty">
+        We could not see a WhatsApp group yet. Make sure this WhatsApp account
+        has already joined the group you want, then tap
+        refresh.
+      </div>
+      <div class="scope-actions">
+        <button class="cta-btn cta-primary" id="refreshWhatsAppGroupsBtn">
+          Refresh Groups
+        </button>
+      </div>
+    `;
+    document
+      .getElementById("refreshWhatsAppGroupsBtn")
+      ?.addEventListener("click", () =>
+        loadWhatsAppGroups({ force: true, autoLockSingle: true }),
+      );
+    return;
+  }
+
+  status.textContent = selectedGroup
+    ? `${selectedGroup.name} is currently selected.`
+    : "Tap one group to lock this bot there.";
+  body.innerHTML = `
+    <div class="scope-intro">
+      ${
+        selectedGroup
+          ? `<strong>${escapeHtml(selectedGroup.name)}</strong> is the only WhatsApp group this bot can reply in. Tap a different one below if you want to change it.`
+          : "Tap one group below. SharpClaw will ignore every other WhatsApp chat for this bot."
+      }
+    </div>
+    <div class="scope-actions">
+      <button class="cta-btn cta-ghost" id="refreshWhatsAppGroupsBtn">
+        Refresh List
+      </button>
+    </div>
+    <div class="scope-list">
+      ${wizardWhatsAppGroups
+        .map((group) => {
+          const isActive = group.id === selectedChatId;
+          const isBusy = wizardWhatsAppScopeSaving;
+          return `
+            <button
+              type="button"
+              class="scope-card${isActive ? " active" : ""}"
+              data-chat-id="${escapeHtml(group.id)}"
+              ${isBusy ? "disabled" : ""}
+            >
+              <div class="scope-card-head">
+                <strong>${escapeHtml(group.name || group.id)}</strong>
+                ${isActive ? '<span class="scope-badge">Locked</span>' : ""}
+              </div>
+              <small>
+                ${
+                  isActive
+                    ? "This bot replies only here."
+                    : "Tap once to make this the only group the bot can answer in."
+                }
+              </small>
+            </button>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+
+  document
+    .getElementById("refreshWhatsAppGroupsBtn")
+    ?.addEventListener("click", () =>
+      loadWhatsAppGroups({ force: true, autoLockSingle: true }),
+    );
+
+  body.querySelectorAll("[data-chat-id]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const chatId = String(button.getAttribute("data-chat-id") || "").trim();
+      if (!chatId || chatId === selectedChatId || wizardWhatsAppScopeSaving) {
+        return;
+      }
+      saveWhatsAppReplyScope(chatId);
+    });
+  });
+}
+
+async function legacySaveWhatsAppReplyScope(chatId, options = {}) {
+  const targetChatId = String(chatId || "").trim();
+  if (!targetChatId || wizardWhatsAppScopeSaving) return;
+
+  wizardWhatsAppScopeSaving = true;
+  renderWhatsAppScopePanel(wizardConnection);
+
+  try {
+    const data = await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/whatsapp/reply-scope`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowedChatIds: [targetChatId],
+        }),
+      },
+    );
+    wizardConnection = data.connection || wizardConnection;
+    renderWizardAction(
+      CHANNELS.find((item) => item.id === "whatsapp"),
+      wizardConnection,
+    );
+    renderWhatsAppScopePanel(wizardConnection);
+    await refreshPageData();
+    window.showToast?.(
+      "This bot is now locked to one WhatsApp group.",
+      "success",
+      "âœ…",
+    );
+
+    if (options.closeAfterSave !== false) {
+      clearWizardPolling();
+      clearWizardAutoClose();
+      wizardAutoCloseTimer = setTimeout(() => {
+        closeWhatsAppScopeModal();
+        wizardAutoCloseTimer = null;
+      }, 900);
+    }
+  } catch (err) {
+    wizardWhatsAppAutoLockTarget = "";
+    window.showToast?.(err.message, "error", "âš ï¸");
+  } finally {
+    wizardWhatsAppScopeSaving = false;
+    renderWhatsAppScopePanel(wizardConnection);
+  }
+}
+
+async function legacyLoadWhatsAppGroups(options = {}) {
+  const { force = false, autoLockSingle = false } = options;
+  if (wizardChannelId !== "whatsapp" || !wizardConnection?.connected) {
+    renderWhatsAppScopePanel(wizardConnection);
+    return;
+  }
+
+  if (!force && wizardWhatsAppGroups.length) {
+    renderWhatsAppScopePanel(wizardConnection);
+    return;
+  }
+
+  wizardWhatsAppGroupsLoading = true;
+  renderWhatsAppScopePanel(wizardConnection);
+
+  try {
+    const data = await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/whatsapp/groups`,
+    );
+    wizardWhatsAppGroups = Array.isArray(data.groups) ? data.groups : [];
+    renderWhatsAppScopePanel(wizardConnection);
+
+    const selectedChatId = getWhatsAppAllowedChatIds(wizardConnection)[0] || "";
+    const singleGroup =
+      wizardWhatsAppGroups.length === 1 ? wizardWhatsAppGroups[0] : null;
+    if (
+      autoLockSingle &&
+      singleGroup &&
+      !selectedChatId &&
+      !wizardWhatsAppScopeSaving &&
+      wizardWhatsAppAutoLockTarget !== singleGroup.id
+    ) {
+      wizardWhatsAppAutoLockTarget = singleGroup.id;
+      await saveWhatsAppReplyScope(singleGroup.id);
+    }
+  } catch (err) {
+    wizardWhatsAppGroups = [];
+    renderWhatsAppScopePanel(wizardConnection);
+    window.showToast?.(err.message, "error", "âš ï¸");
+  } finally {
+    wizardWhatsAppGroupsLoading = false;
+    renderWhatsAppScopePanel(wizardConnection);
+  }
+}
+
+function legacyRenderWizardAction(channel, connection) {
   const message =
     connection.statusReason ||
     STATUS_COPY[connection.status] ||
@@ -601,10 +897,28 @@ function renderWizardAction(channel, connection) {
       </div>
     `;
     el.wizardPairPanel.style.display = "none";
+    renderWhatsAppScopePanel(null);
     return;
   }
 
   if (channel.id === "whatsapp") {
+    if (connection.connected) {
+      el.wizardActionBody.innerHTML = `
+        <p>
+          WhatsApp is connected. Choose one or more groups below and this bot
+          will ignore every other WhatsApp chat automatically.
+        </p>
+        ${renderWizardSteps([
+          "Wait a moment while SharpClaw loads your WhatsApp groups.",
+          "Select the groups this bot should reply in.",
+          "Save your selection to finish setup.",
+        ])}
+      `;
+      el.wizardPairPanel.style.display = "none";
+      renderWhatsAppScopePanel(connection);
+      return;
+    }
+
     const isCodeMode = wizardWhatsAppMode === "code";
     el.wizardActionBody.innerHTML = `
       <p>
@@ -642,6 +956,7 @@ function renderWizardAction(channel, connection) {
       }
     `;
     el.wizardPairPanel.style.display = "";
+    renderWhatsAppScopePanel(null);
     return;
   }
 
@@ -658,6 +973,7 @@ function renderWizardAction(channel, connection) {
       ])}
     `;
     el.wizardPairPanel.style.display = "none";
+    renderWhatsAppScopePanel(null);
     return;
   }
 
@@ -693,10 +1009,11 @@ function renderWizardAction(channel, connection) {
   }
 }
 
-async function refreshWizard(channelId, connectNow = false) {
+async function legacyRefreshWizard(channelId, connectNow = false) {
   wizardChannelId = channelId;
   wizardConnection = null;
   wizardWhatsAppMode = "qr";
+  resetWhatsAppScopeState();
   clearWizardAutoClose();
   const channel = CHANNELS.find((item) => item.id === channelId);
   if (!channel) return;
@@ -740,9 +1057,23 @@ async function refreshWizard(channelId, connectNow = false) {
       );
     }
 
+    const wasConnected = Boolean(wizardConnection?.connected);
     renderWizardAction(channel, connection);
     configureWizardLink(connection, channelId);
     await loadWizardQr(channelId);
+    if (channelId === "whatsapp" && connection.connected) {
+      transitionToWhatsAppScopeModal(connection);
+      if (!wasConnected && connectNow) {
+        window.showToast?.(
+          "WhatsApp connected. Choose the one group below.",
+          "success",
+          "âœ…",
+        );
+      }
+      await loadWhatsAppGroups({ autoLockSingle: true });
+      await refreshPageData();
+      return;
+    }
     await refreshPageData();
     if (handleConnectedWizardState(channel, connection)) {
       return;
@@ -760,6 +1091,7 @@ async function refreshWizard(channelId, connectNow = false) {
     async () => {
       if (!wizardChannelId) return;
       try {
+        const wasConnected = Boolean(wizardConnection?.connected);
         const connection = await fetchJson(
           `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(wizardChannelId)}/status`,
         );
@@ -767,11 +1099,24 @@ async function refreshWizard(channelId, connectNow = false) {
         renderWizardAction(selected, connection);
         configureWizardLink(connection, wizardChannelId);
         await loadWizardQr(wizardChannelId);
+        if (wizardChannelId === "whatsapp" && connection.connected) {
+          transitionToWhatsAppScopeModal(connection);
+          if (!wasConnected) {
+            window.showToast?.(
+              "WhatsApp connected. Choose the one group below.",
+              "success",
+              "âœ…",
+            );
+          }
+          await loadWhatsAppGroups({ autoLockSingle: true });
+          await refreshPageData();
+          return;
+        }
         await refreshPageData();
         if (handleConnectedWizardState(selected, connection)) {
           return;
         }
-        if (connection.connected && window.showToast) {
+        if (!wasConnected && connection.connected && window.showToast) {
           window.showToast(`${selected.name} connected`, "success", "✅");
         }
         if (connection.status === "needs_attention") {
@@ -785,7 +1130,7 @@ async function refreshWizard(channelId, connectNow = false) {
   );
 }
 
-async function requestWhatsAppPairCode() {
+async function legacyRequestWhatsAppPairCode() {
   const number = el.pairPhoneInput.value.trim();
   if (!number) {
     window.showToast?.("Enter a phone number first", "error", "⚠️");
@@ -819,7 +1164,7 @@ async function requestWhatsAppPairCode() {
   }
 }
 
-async function disconnectChannel(channelId) {
+async function legacyDisconnectChannel(channelId) {
   if (
     !window.confirm(`Disconnect ${channelId} from ${bot?.name || "this bot"}?`)
   ) {
@@ -834,6 +1179,11 @@ async function disconnectChannel(channelId) {
       },
     );
     clearWizardPolling();
+    if (channelId === "whatsapp") {
+      el.whatsappScopeModal?.classList.remove("open");
+      resetWhatsAppScopeState();
+      renderWhatsAppScopePanel(null);
+    }
     await refreshPageData();
     window.showToast?.("Channel disconnected", "info", "🔌");
   } catch (err) {
@@ -855,9 +1205,507 @@ function closeChannelWizard() {
   wizardChannelId = "";
   wizardConnection = null;
   wizardWhatsAppMode = "qr";
+  resetWhatsAppScopeState();
   clearWizardPolling();
   clearWizardAutoClose();
   el.modal.classList.remove("open");
+  el.whatsappScopeModal?.classList.remove("open");
+}
+
+function handleConnectedWizardState(channel, connection) {
+  if (!channel || !connection?.connected) return false;
+  if (channel.id === "whatsapp") return false;
+  clearWizardPolling();
+  clearWizardAutoClose();
+  window.showToast?.(`${channel.name} connected`, "success", "OK");
+  wizardAutoCloseTimer = setTimeout(() => {
+    closeChannelWizard();
+    wizardAutoCloseTimer = null;
+  }, 600);
+  return true;
+}
+
+function renderWhatsAppScopePanel(connection = wizardConnection) {
+  const status = el.whatsappScopeStatus;
+  const body = el.whatsappScopeBody;
+  if (!status || !body) return;
+
+  if (wizardChannelId !== "whatsapp" || !connection?.connected) {
+    status.textContent = "Loading your WhatsApp groups...";
+    body.innerHTML = "";
+    return;
+  }
+
+  syncWhatsAppDraftChatIds(connection);
+  const selectedChatIds = normalizeWhatsAppChatIdList(
+    wizardWhatsAppDraftChatIds,
+  );
+  const selectedCount = selectedChatIds.length;
+
+  if (wizardWhatsAppGroupsLoading) {
+    status.textContent = "Loading your WhatsApp groups...";
+    body.innerHTML = `
+      <div class="scope-intro">
+        WhatsApp is connected. We are loading your groups so this bot can
+        be limited to just the groups you choose.
+      </div>
+    `;
+    return;
+  }
+
+  if (!wizardWhatsAppGroups.length) {
+    status.textContent = "No WhatsApp groups found yet.";
+    body.innerHTML = `
+      <div class="scope-intro">
+        WhatsApp is connected. The last step is choosing the groups this bot
+        is allowed to reply in.
+      </div>
+      <div class="scope-empty">
+        We could not see a WhatsApp group yet. Make sure this WhatsApp account
+        has already joined the group you want, then tap refresh.
+      </div>
+      <div class="scope-actions">
+        <button class="cta-btn cta-primary" id="refreshWhatsAppGroupsBtn">
+          Refresh Groups
+        </button>
+      </div>
+    `;
+    document
+      .getElementById("refreshWhatsAppGroupsBtn")
+      ?.addEventListener("click", () =>
+        loadWhatsAppGroups({ force: true, autoLockSingle: true }),
+      );
+    return;
+  }
+
+  status.textContent = selectedCount
+    ? `${selectedCount} group${selectedCount === 1 ? "" : "s"} selected.`
+    : "Direct chats only is currently selected.";
+  body.innerHTML = `
+    <div class="scope-intro">
+      ${
+        selectedCount
+          ? `SharpClaw will reply only in the ${selectedCount} selected WhatsApp group${selectedCount === 1 ? "" : "s"} after you save. Use Default Behavior to clear all selected groups and switch back to direct chats only.`
+          : "Select one or more groups below, or leave everything unselected to keep this bot limited to direct chats only."
+      }
+    </div>
+    <div class="scope-actions">
+      <button class="cta-btn cta-ghost" id="refreshWhatsAppGroupsBtn">
+        Refresh List
+      </button>
+      ${
+        selectedCount
+          ? `<button class="cta-btn cta-ghost" id="resetWhatsAppGroupsBtn">
+        Use Default Behavior
+      </button>`
+          : ""
+      }
+      <button class="cta-btn cta-primary" id="saveWhatsAppGroupsBtn">
+        ${selectedCount ? `Save ${selectedCount} Group${selectedCount === 1 ? "" : "s"}` : "Save Direct Chats Only"}
+      </button>
+    </div>
+    <div class="scope-list">
+      ${wizardWhatsAppGroups
+        .map((group) => {
+          const isActive = selectedChatIds.includes(group.id);
+          const isBusy = wizardWhatsAppScopeSaving;
+          return `
+            <button
+              type="button"
+              class="scope-card${isActive ? " active" : ""}"
+              data-chat-id="${escapeHtml(group.id)}"
+              ${isBusy ? "disabled" : ""}
+            >
+              <div class="scope-card-head">
+                <strong>${escapeHtml(group.name || group.id)}</strong>
+                ${isActive ? '<span class="scope-badge">Selected</span>' : ""}
+              </div>
+              <small>
+                ${
+                  isActive
+                    ? "Selected. Save to keep replies enabled in this group."
+                    : "Tap to include this group in the reply scope."
+                }
+              </small>
+            </button>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+
+  document
+    .getElementById("refreshWhatsAppGroupsBtn")
+    ?.addEventListener("click", () =>
+      loadWhatsAppGroups({ force: true, autoLockSingle: true }),
+    );
+  document
+    .getElementById("saveWhatsAppGroupsBtn")
+    ?.addEventListener("click", () =>
+      saveWhatsAppReplyScope(wizardWhatsAppDraftChatIds),
+    );
+  document
+    .getElementById("resetWhatsAppGroupsBtn")
+    ?.addEventListener("click", () => {
+      setWhatsAppDraftChatIds([]);
+      saveWhatsAppReplyScope([]);
+    });
+
+  body.querySelectorAll("[data-chat-id]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const chatId = String(button.getAttribute("data-chat-id") || "").trim();
+      if (!chatId || wizardWhatsAppScopeSaving) {
+        return;
+      }
+      if (selectedChatIds.includes(chatId)) {
+        setWhatsAppDraftChatIds(
+          selectedChatIds.filter((item) => item !== chatId),
+        );
+      } else {
+        setWhatsAppDraftChatIds([...selectedChatIds, chatId]);
+      }
+      renderWhatsAppScopePanel(connection);
+    });
+  });
+}
+
+async function saveWhatsAppReplyScope(chatIds, options = {}) {
+  const targetChatIds = normalizeWhatsAppChatIdList(
+    Array.isArray(chatIds) ? chatIds : [chatIds],
+  );
+  if (wizardWhatsAppScopeSaving) return;
+
+  wizardWhatsAppScopeSaving = true;
+  renderWhatsAppScopePanel(wizardConnection);
+
+  try {
+    const data = await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/whatsapp/reply-scope`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowedChatIds: targetChatIds,
+        }),
+      },
+    );
+    wizardConnection = data.connection || wizardConnection;
+    setWhatsAppDraftChatIds(getWhatsAppAllowedChatIds(wizardConnection));
+    renderWizardAction(
+      CHANNELS.find((item) => item.id === "whatsapp"),
+      wizardConnection,
+    );
+    renderWhatsAppScopePanel(wizardConnection);
+    await refreshPageData();
+    window.showToast?.(
+      targetChatIds.length
+        ? `This bot is now limited to ${targetChatIds.length} WhatsApp group${targetChatIds.length === 1 ? "" : "s"}.`
+        : "This bot now replies only in direct chats.",
+      "success",
+      "OK",
+    );
+
+    if (options.closeAfterSave !== false) {
+      clearWizardPolling();
+      clearWizardAutoClose();
+      wizardAutoCloseTimer = setTimeout(() => {
+        closeWhatsAppScopeModal();
+        wizardAutoCloseTimer = null;
+      }, 900);
+    }
+  } catch (err) {
+    wizardWhatsAppAutoLockTarget = "";
+    window.showToast?.(err.message, "error", "!");
+  } finally {
+    wizardWhatsAppScopeSaving = false;
+    renderWhatsAppScopePanel(wizardConnection);
+  }
+}
+
+async function loadWhatsAppGroups(options = {}) {
+  const { force = false, autoLockSingle = false } = options;
+  if (wizardChannelId !== "whatsapp" || !wizardConnection?.connected) {
+    renderWhatsAppScopePanel(wizardConnection);
+    return;
+  }
+
+  if (!force && wizardWhatsAppGroups.length) {
+    renderWhatsAppScopePanel(wizardConnection);
+    return;
+  }
+
+  wizardWhatsAppGroupsLoading = true;
+  renderWhatsAppScopePanel(wizardConnection);
+
+  try {
+    const data = await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/whatsapp/groups`,
+    );
+    wizardWhatsAppGroups = Array.isArray(data.groups) ? data.groups : [];
+    if (!wizardWhatsAppDraftInitialized) {
+      setWhatsAppDraftChatIds(getWhatsAppAllowedChatIds(wizardConnection));
+    }
+    renderWhatsAppScopePanel(wizardConnection);
+
+    const selectedChatIds = getWhatsAppAllowedChatIds(wizardConnection);
+    const singleGroup =
+      wizardWhatsAppGroups.length === 1 ? wizardWhatsAppGroups[0] : null;
+    if (
+      autoLockSingle &&
+      singleGroup &&
+      !selectedChatIds.length &&
+      !wizardWhatsAppScopeSaving &&
+      wizardWhatsAppAutoLockTarget !== singleGroup.id
+    ) {
+      wizardWhatsAppAutoLockTarget = singleGroup.id;
+      await saveWhatsAppReplyScope([singleGroup.id]);
+    }
+  } catch (err) {
+    wizardWhatsAppGroups = [];
+    renderWhatsAppScopePanel(wizardConnection);
+    window.showToast?.(err.message, "error", "!");
+  } finally {
+    wizardWhatsAppGroupsLoading = false;
+    renderWhatsAppScopePanel(wizardConnection);
+  }
+}
+
+function renderWizardAction(channel, connection) {
+  const message =
+    connection.statusReason ||
+    STATUS_COPY[connection.status] ||
+    "We are preparing this connection.";
+  el.wizardStatusText.textContent = `${connection.statusLabel}: ${message}`;
+
+  if (channel.id === "webchat") {
+    el.wizardActionBody.innerHTML = `
+      <p>
+        Your hosted web chat is live immediately. Share the link below to start receiving messages without installing anything.
+      </p>
+      ${renderWizardSteps([
+        "Copy the hosted chat link below.",
+        "Open it in a new tab to test the experience yourself.",
+        "Share the link with customers or embed it on your website later.",
+        "Every new conversation will land in the universal inbox automatically.",
+      ])}
+    `;
+    el.wizardPairPanel.style.display = "none";
+    renderWhatsAppScopePanel(null);
+    return;
+  }
+
+  if (channel.id === "telegram") {
+    const details = getTelegramBrandDetails(connection);
+    el.wizardActionBody.innerHTML = `
+      <p>
+        ${connection.connected ? `<strong>${escapeHtml(details.brandName)}</strong> is already live in Telegram.` : `Open <strong>${escapeHtml(details.gatewayLabel)}</strong> and tap <strong>Start</strong> once.`}
+      </p>
+      <p>
+        Telegram keeps the shared account name, but the chat immediately introduces <strong>${escapeHtml(details.brandName)}</strong> as your ${escapeHtml(details.brandRole)} and routes every message into this bot's inbox.
+      </p>
+      <div class="note-banner" style="margin-top: 16px;">
+        <strong>${escapeHtml(details.brandName)} preview</strong><br />
+        ${formatMultilineHtml(details.introText)}
+      </div>
+    `;
+    el.wizardPairPanel.style.display = "none";
+  } else if (channel.id === "whatsapp") {
+    el.wizardActionBody.innerHTML = `
+      <p>
+        Scan the QR code with <strong>WhatsApp &gt; Linked devices</strong>, or pair with your phone number if you prefer.
+      </p>
+    `;
+    el.wizardPairPanel.style.display = "";
+  } else {
+    el.wizardActionBody.innerHTML = `
+      <p>
+        Your hosted web chat is live immediately. Share the link below to start receiving messages without installing anything.
+      </p>
+    `;
+    el.wizardPairPanel.style.display = "none";
+  }
+}
+
+async function refreshWizard(channelId, connectNow = false) {
+  wizardChannelId = channelId;
+  wizardConnection = null;
+  wizardWhatsAppMode = "qr";
+  resetWhatsAppScopeState();
+  clearWizardAutoClose();
+  const channel = CHANNELS.find((item) => item.id === channelId);
+  if (!channel) return;
+
+  el.modal.classList.add("open");
+  el.wizardKicker.textContent = channel.name;
+  el.wizardTitle.textContent = `${channel.name} connection`;
+  el.wizardStatusText.textContent = "Preparing wizard...";
+  el.wizardActionBody.innerHTML = `<p>Starting the connection flow...</p>`;
+  el.wizardQrPanel.style.display = "none";
+  el.wizardLinkBox.style.display = "none";
+  updatePairCode("");
+
+  try {
+    let connection = null;
+    if (connectNow) {
+      const data = await fetchJson(
+        `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(channelId)}/connect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: bot?.name || "Bot",
+            desc: bot?.desc || "",
+            cat: bot?.cat || "support",
+            model: bot?.model || "Llama 3",
+            systemPrompt: bot?.systemPrompt || "",
+            templateName: bot?.templateName || "",
+            kbFiles: Array.isArray(bot?.kbFiles) ? bot.kbFiles : [],
+            kbUrls: Array.isArray(bot?.kbUrls) ? bot.kbUrls : [],
+            kbQA: Array.isArray(bot?.kbQA) ? bot.kbQA : [],
+            emoji: bot?.emoji || "🤖",
+            userId: auth.currentUser?.uid || bot?.userId || "anonymous",
+          }),
+        },
+      );
+      connection = data.connection;
+    } else {
+      connection = await fetchJson(
+        `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(channelId)}/status`,
+      );
+    }
+
+    const wasConnected = Boolean(wizardConnection?.connected);
+    renderWizardAction(channel, connection);
+    configureWizardLink(connection, channelId);
+    await loadWizardQr(channelId);
+    if (channelId === "whatsapp" && connection.connected) {
+      transitionToWhatsAppScopeModal(connection);
+      if (!wasConnected && connectNow) {
+        window.showToast?.(
+          "WhatsApp connected. Choose the groups below.",
+          "success",
+          "OK",
+        );
+      }
+      await loadWhatsAppGroups({ autoLockSingle: true });
+      await refreshPageData();
+      return;
+    }
+    await refreshPageData();
+    if (handleConnectedWizardState(channel, connection)) {
+      return;
+    }
+  } catch (err) {
+    el.wizardStatusText.textContent = err.message;
+    el.wizardActionBody.innerHTML = `<p>Please try again in a few seconds.</p>`;
+    if (window.showToast) {
+      window.showToast(err.message, "error", "!");
+    }
+  }
+
+  clearWizardPolling();
+  wizardPollTimer = setInterval(
+    async () => {
+      if (!wizardChannelId) return;
+      try {
+        const wasConnected = Boolean(wizardConnection?.connected);
+        const connection = await fetchJson(
+          `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(wizardChannelId)}/status`,
+        );
+        const selected = CHANNELS.find((item) => item.id === wizardChannelId);
+        renderWizardAction(selected, connection);
+        configureWizardLink(connection, wizardChannelId);
+        await loadWizardQr(wizardChannelId);
+        if (wizardChannelId === "whatsapp" && connection.connected) {
+          transitionToWhatsAppScopeModal(connection);
+          if (!wasConnected) {
+            window.showToast?.(
+              "WhatsApp connected. Choose the groups below.",
+              "success",
+              "OK",
+            );
+          }
+          await loadWhatsAppGroups({ autoLockSingle: true });
+          await refreshPageData();
+          return;
+        }
+        await refreshPageData();
+        if (handleConnectedWizardState(selected, connection)) {
+          return;
+        }
+        if (!wasConnected && connection.connected && window.showToast) {
+          window.showToast(`${selected.name} connected`, "success", "OK");
+        }
+        if (connection.status === "needs_attention") {
+          clearWizardPolling();
+        }
+      } catch {
+        // Leave existing copy in place while polling retries.
+      }
+    },
+    channelId === "whatsapp" ? 2000 : 3000,
+  );
+}
+
+async function requestWhatsAppPairCode() {
+  const number = el.pairPhoneInput.value.trim();
+  if (!number) {
+    window.showToast?.("Enter a phone number first", "error", "!");
+    return;
+  }
+
+  try {
+    const result = await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/whatsapp/pair`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ number }),
+      },
+    );
+    wizardWhatsAppMode = "code";
+    updatePairCode(result.code || "");
+    renderWizardAction(
+      CHANNELS.find((item) => item.id === "whatsapp"),
+      wizardConnection || {
+        status: "connecting",
+        statusLabel: "Connecting",
+        statusReason:
+          "Waiting for you to finish phone verification in WhatsApp.",
+      },
+    );
+    await loadWizardQr("whatsapp");
+    window.showToast?.("Pairing code ready", "success", "KEY");
+  } catch (err) {
+    window.showToast?.(err.message, "error", "!");
+  }
+}
+
+async function disconnectChannel(channelId) {
+  if (
+    !window.confirm(`Disconnect ${channelId} from ${bot?.name || "this bot"}?`)
+  ) {
+    return;
+  }
+  try {
+    await fetchJson(
+      `${API_BASE}/bots/${encodeURIComponent(botId)}/channel-connections/${encodeURIComponent(channelId)}/disconnect`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+    clearWizardPolling();
+    if (channelId === "whatsapp") {
+      el.whatsappScopeModal?.classList.remove("open");
+      resetWhatsAppScopeState();
+      renderWhatsAppScopePanel(null);
+    }
+    await refreshPageData();
+    window.showToast?.("Channel disconnected", "info", "i");
+  } catch (err) {
+    window.showToast?.(err.message, "error", "!");
+  }
 }
 
 window.openChannelWizard = (channelId, connectNow) =>
@@ -865,6 +1713,7 @@ window.openChannelWizard = (channelId, connectNow) =>
 window.openChannelLink = openChannelLink;
 window.disconnectChannel = disconnectChannel;
 window.closeChannelWizard = closeChannelWizard;
+window.closeWhatsAppScopeModal = closeWhatsAppScopeModal;
 
 el.pairPhoneBtn.addEventListener("click", requestWhatsAppPairCode);
 

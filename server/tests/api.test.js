@@ -1090,6 +1090,72 @@ describe("SharpClaw API", () => {
       expect(telegramHandler.startTelegramGatewayBot).toHaveBeenCalledTimes(1);
     });
 
+    test("GET /api/bots/:id/channel-connections/whatsapp/groups lists groups for the bot session", async () => {
+      WhatsApp.getWAStatus.mockReturnValueOnce({
+        status: "connected",
+        pairingCode: null,
+        number: "15550000000",
+      });
+      WhatsApp.listWhatsAppGroups.mockResolvedValueOnce([
+        {
+          id: "120363000000000000@g.us",
+          name: "Alpha Community",
+        },
+      ]);
+
+      const res = await request(app).get(
+        `/api/bots/${botId}/channel-connections/whatsapp/groups`,
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.connected).toBe(true);
+      expect(res.body.count).toBe(1);
+      expect(res.body.groups[0].id).toBe("120363000000000000@g.us");
+      expect(WhatsApp.listWhatsAppGroups).toHaveBeenCalledWith(botId);
+    });
+
+    test("GET /api/bots/:id/channel-connections/whatsapp/qr returns pending payload while QR is not ready", async () => {
+      WhatsApp.getQrDataURL.mockResolvedValueOnce(null);
+      WhatsApp.getWAStatus.mockReturnValueOnce({
+        status: "loading",
+        pairingCode: null,
+        number: null,
+      });
+
+      const res = await request(app).get(
+        `/api/bots/${botId}/channel-connections/whatsapp/qr`,
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({
+        qr: null,
+        pending: true,
+        status: "loading",
+      });
+      expect(WhatsApp.getQrDataURL).toHaveBeenCalledWith(botId);
+      expect(WhatsApp.getWAStatus).toHaveBeenCalledWith(botId);
+    });
+
+    test("PUT /api/bots/:id/channel-connections/whatsapp/reply-scope stores allowed chat ids", async () => {
+      const res = await request(app)
+        .put(`/api/bots/${botId}/channel-connections/whatsapp/reply-scope`)
+        .send({
+          allowedChatIds: [
+            "120363000000000000@g.us",
+            "120363000000000001@g.us",
+            "120363000000000000@g.us",
+          ],
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.connection.metadata.replyScope).toBe("allowed_chats");
+      expect(res.body.connection.metadata.allowedChatIds).toEqual([
+        "120363000000000000@g.us",
+        "120363000000000001@g.us",
+      ]);
+    });
+
     test("webchat activity appears in the universal inbox", async () => {
       const connect = await request(app)
         .post(`/api/bots/${botId}/channel-connections/webchat/connect`)

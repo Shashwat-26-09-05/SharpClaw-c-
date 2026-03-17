@@ -62,6 +62,10 @@ function pickConnectionMetadata(metadata = {}) {
     brandName: safeText(metadata.brandName),
     brandRole: safeText(metadata.brandRole),
     introText: safeText(metadata.introText),
+    replyScope: safeText(metadata.replyScope),
+    allowedChatIds: Array.isArray(metadata.allowedChatIds)
+      ? metadata.allowedChatIds.map((item) => safeText(item)).filter(Boolean)
+      : [],
   };
 }
 
@@ -497,6 +501,32 @@ function createChannelConnectorService(dependencies = {}) {
     return connectionStore.sanitizeConnection(next);
   }
 
+  async function updateConnectionMetadata(
+    botId,
+    channel,
+    metadata = {},
+    requestContext = {},
+  ) {
+    await ready();
+    const safeChannel = ensureSupportedChannel(channel);
+    const bot = getBotById(botId) || hydrateBotFromConnection(botId);
+    const connection = connectionStore.ensure(botId, safeChannel, {
+      botSnapshot: buildBotSnapshot(bot),
+    });
+    const next = patchConnection(
+      botId,
+      safeChannel,
+      {
+        metadata,
+        lastCheckedAt: Date.now(),
+        statusReason: connection.statusReason,
+        lastError: connection.lastError,
+      },
+      bot,
+    );
+    return connectionStore.sanitizeConnection(next);
+  }
+
   async function getConnectionStatus(botId, channel, requestContext = {}) {
     await ready();
     const next = await refreshConnection(botId, channel, requestContext);
@@ -799,6 +829,7 @@ function createChannelConnectorService(dependencies = {}) {
     runHealthCheckCycle,
     sanitizeConnection: connectionStore.sanitizeConnection,
     sendInboxReply,
+    updateConnectionMetadata,
   };
 }
 

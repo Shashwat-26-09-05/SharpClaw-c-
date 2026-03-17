@@ -56,6 +56,7 @@ var mockClient = jest.fn((opts) => {
     requestPairingCode: jest.fn().mockResolvedValue("654321"),
     sendMessage: jest.fn().mockResolvedValue(true),
     getChats: jest.fn().mockResolvedValue([]),
+    pupPage: null,
   };
   client.__handlers = handlers;
   clientInstances.push(client);
@@ -399,6 +400,7 @@ describe("Unit Test Suite", () => {
 
   describe("WhatsApp Handler", () => {
     let whatsappHandler;
+    let whatsappConnector;
 
     beforeEach(() => {
       jest.resetModules();
@@ -407,6 +409,7 @@ describe("Unit Test Suite", () => {
       mockFs.existsSync.mockReturnValue(false);
       mockQrcode.toDataURL.mockResolvedValue("data:image/png;base64,qr-data");
       whatsappHandler = require("../whatsapp-handler");
+      whatsappConnector = require("../connectors/whatsapp-connector");
     });
 
     test("initial status is disconnected", () => {
@@ -541,6 +544,140 @@ describe("Unit Test Suite", () => {
       expect(msg.reply).toHaveBeenCalledWith("AI response");
     });
 
+    test("message_create passes group chat metadata to the AI callback", async () => {
+      const aiCallback = jest.fn(async (_message, _senderId, _meta) => {
+        return "Group reply";
+      });
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+
+      const typingMock = jest.fn().mockResolvedValue(true);
+      const msg = {
+        fromMe: false,
+        from: "120363000000000000@g.us",
+        author: "15550000000@c.us",
+        body: "hello group",
+        getChat: jest.fn().mockResolvedValue({
+          id: { _serialized: "120363000000000000@g.us" },
+          isGroup: true,
+          name: "Alpha Community",
+          sendStateTyping: typingMock,
+        }),
+        reply: jest.fn().mockResolvedValue(true),
+      };
+
+      await client.__handlers.message_create(msg);
+
+      expect(aiCallback).toHaveBeenCalledWith(
+        "hello group",
+        "15550000000@c.us",
+        expect.objectContaining({
+          chatId: "120363000000000000@g.us",
+          chatName: "Alpha Community",
+          chatType: "group",
+          isGroup: true,
+        }),
+      );
+      expect(typingMock).toHaveBeenCalledTimes(1);
+      expect(msg.reply).toHaveBeenCalledWith("Group reply");
+    });
+
+    test("getInboundMessageContext restores direct chat ids when WhatsApp only returns user/server parts", async () => {
+      const { getInboundMessageContext } = whatsappHandler.__private;
+      const context = await getInboundMessageContext({
+        from: "15551234567@c.us",
+        getChat: jest.fn().mockResolvedValue({
+          id: { user: "15551234567", server: "c.us" },
+          isGroup: false,
+          name: "Known Contact",
+        }),
+      });
+
+      expect(context.meta).toEqual(
+        expect.objectContaining({
+          chatId: "15551234567@c.us",
+          chatType: "direct",
+          isGroup: false,
+        }),
+      );
+      expect(context.senderId).toBe("15551234567@c.us");
+    });
+
+    test("getInboundMessageContext restores group chat ids when WhatsApp only returns user/server parts", async () => {
+      const { getInboundMessageContext } = whatsappHandler.__private;
+      const context = await getInboundMessageContext({
+        from: "120363000000000000@g.us",
+        author: "15551234567",
+        getChat: jest.fn().mockResolvedValue({
+          id: { user: "120363000000000000", server: "g.us" },
+          isGroup: true,
+          name: "Ops Group",
+        }),
+      });
+
+      expect(context.meta).toEqual(
+        expect.objectContaining({
+          chatId: "120363000000000000@g.us",
+          chatType: "group",
+          isGroup: true,
+        }),
+      );
+      expect(context.senderId).toBe("15551234567@c.us");
+    });
+
+    test("reply scope allows direct chats even when inbound ids arrive without a suffix", () => {
+      const { shouldReplyToWhatsAppMessage } = whatsappConnector.__private;
+
+      expect(
+        shouldReplyToWhatsAppMessage(
+          {
+            metadata: {
+              replyScope: "direct_only",
+            },
+          },
+          {
+            from: "15551234567@c.us",
+            chatId: "15551234567",
+            chatType: "",
+          },
+        ),
+      ).toBe(true);
+    });
+
+    test("reply scope matches selected groups even when ids are stored or received without a suffix", () => {
+      const { shouldReplyToWhatsAppMessage } = whatsappConnector.__private;
+
+      expect(
+        shouldReplyToWhatsAppMessage(
+          {
+            metadata: {
+              replyScope: "allowed_chats",
+              allowedChatIds: ["120363000000000000"],
+            },
+          },
+          {
+            from: "120363000000000000@g.us",
+            chatId: "120363000000000000",
+            chatType: "",
+          },
+        ),
+      ).toBe(true);
+      expect(
+        shouldReplyToWhatsAppMessage(
+          {
+            metadata: {
+              replyScope: "allowed_chats",
+              allowedChatIds: ["120363000000000000"],
+            },
+          },
+          {
+            from: "120363000000000001@g.us",
+            chatId: "120363000000000001",
+            chatType: "",
+          },
+        ),
+      ).toBe(false);
+    });
+
     test("message_create ignores own non-self messages", async () => {
       const aiCallback = createResolvedCallback("AI response");
       const client = await initWhatsAppClient(whatsappHandler, aiCallback);
@@ -653,6 +790,25 @@ describe("Unit Test Suite", () => {
       expect(groups).toEqual([
         { id: "120363000000000002@g.us", name: "Marketing" },
         { id: "120363000000000001@g.us", name: "Ops Room" },
+      ]);
+    });
+
+    test("listWhatsAppGroups falls back to page chat store when getChats is empty", async () => {
+      const client = await initWhatsAppClient(whatsappHandler, jest.fn());
+      await client.__handlers.ready();
+      client.getChats.mockResolvedValueOnce([]);
+      client.pupPage = {
+        evaluate: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: "120363000000000010@g.us", name: "Community Alpha" },
+          ]),
+      };
+
+      const groups = await whatsappHandler.listWhatsAppGroups();
+
+      expect(groups).toEqual([
+        { id: "120363000000000010@g.us", name: "Community Alpha" },
       ]);
     });
   });

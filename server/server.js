@@ -2488,6 +2488,16 @@ function normalizeWhatsAppGroupIds(raw) {
     .map((id) => (id.includes("@") ? id : `${id}@g.us`));
 }
 
+function normalizeWhatsAppAllowedChatIds(raw) {
+  return [
+    ...new Set(
+      parseListInput(raw)
+        .map((item) => String(item || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
 channelService = createChannelConnectorService({
   firestoreDb,
   getBotById,
@@ -3412,7 +3422,14 @@ app.get("/api/bots/:id/channel-connections/:channel/qr", async (req, res) => {
 
     if (channel === "whatsapp") {
       const qr = await WhatsApp.getQrDataURL(botId);
-      if (!qr) return res.status(404).json({ error: "QR not available" });
+      if (!qr) {
+        const status = WhatsApp.getWAStatus(botId);
+        return res.json({
+          qr: null,
+          pending: true,
+          status: status.status,
+        });
+      }
       return res.json({ qr });
     }
 
@@ -3454,6 +3471,80 @@ app.post(
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: err.message });
+    }
+  },
+);
+
+app.get(
+  "/api/bots/:id/channel-connections/whatsapp/groups",
+  async (req, res) => {
+    const botId = String(req.params.id || "").trim();
+    if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+
+    try {
+      const status = WhatsApp.getWAStatus(botId);
+      if (status.status !== "connected") {
+        return res.json({
+          connected: false,
+          status: status.status,
+          count: 0,
+          groups: [],
+        });
+      }
+
+      const groups = await WhatsApp.listWhatsAppGroups(botId);
+      res.json({
+        connected: true,
+        status: status.status,
+        count: groups.length,
+        groups,
+      });
+    } catch (err) {
+      res
+        .status(500)
+        .json({ error: err.message || "Failed to load WhatsApp groups" });
+    }
+  },
+);
+
+app.put(
+  "/api/bots/:id/channel-connections/whatsapp/reply-scope",
+  async (req, res) => {
+    const botId = String(req.params.id || "").trim();
+    if (!botId) return res.status(400).json({ error: "Invalid bot id" });
+
+    try {
+      const allowedChatIds = normalizeWhatsAppAllowedChatIds(
+        req.body?.allowedChatIds,
+      );
+      const replyScope =
+        String(req.body?.replyScope || "")
+          .trim()
+          .toLowerCase() === "allowed_chats"
+          ? "allowed_chats"
+          : allowedChatIds.length
+            ? "allowed_chats"
+            : "direct_only";
+
+      const connection = await channelService.updateConnectionMetadata(
+        botId,
+        "whatsapp",
+        {
+          replyScope,
+          allowedChatIds,
+        },
+        getRequestContext(req),
+      );
+
+      res.json({
+        success: true,
+        botId,
+        connection,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err.message || "Failed to update WhatsApp reply scope",
+      });
     }
   },
 );

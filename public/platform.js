@@ -371,9 +371,6 @@ function getActivePage() {
 function renderNav() {
   const active = getActivePage();
   const user = auth.currentUser;
-  const hasAdminSession = Boolean(
-    window.localStorage && localStorage.getItem("sharp_admin_token"),
-  );
 
   const links = [
     { href: "index.html", label: "Home" },
@@ -382,9 +379,6 @@ function renderNav() {
     { href: "marketplace.html", label: "Marketplace" },
     { href: "sharp-token.html", label: "$Sharp", isPill: true },
   ];
-  if (hasAdminSession) {
-    links.splice(2, 0, { href: "usage.html", label: "Admin" });
-  }
 
   const navLinksHtml = links
     .map((l) => {

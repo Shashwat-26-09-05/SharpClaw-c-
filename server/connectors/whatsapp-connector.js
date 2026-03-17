@@ -3,6 +3,139 @@
 const WhatsApp = require("../whatsapp-handler");
 const { safeText } = require("../channel-utils");
 
+function normalizeAllowedChatIds(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.split(/[,\n]/g)
+      : [];
+
+  return [...new Set(list.map((id) => safeText(id)).filter(Boolean))];
+}
+
+function normalizeWhatsAppChatId(value, fallbackType = "") {
+  const text = safeText(value);
+  if (!text) return "";
+  if (text.includes("@")) return text;
+  if (fallbackType === "group") return `${text}@g.us`;
+  if (fallbackType === "direct") return `${text}@c.us`;
+  return text;
+}
+
+function resolveReplyScope(value, fallback = "direct_only") {
+  const normalized = safeText(value, fallback).toLowerCase();
+  return normalized === "allowed_chats" ? "allowed_chats" : "direct_only";
+}
+
+function buildWhatsAppMetadata(connection = {}, payload = {}, status = {}) {
+  const currentMetadata =
+    connection?.metadata && typeof connection.metadata === "object"
+      ? connection.metadata
+      : {};
+  const payloadMetadata =
+    payload?.metadata && typeof payload.metadata === "object"
+      ? payload.metadata
+      : {};
+  const replyScope = resolveReplyScope(
+    payload.replyScope ??
+      payloadMetadata.replyScope ??
+      currentMetadata.replyScope ??
+      (normalizeAllowedChatIds(
+        payload.allowedChatIds ?? payloadMetadata.allowedChatIds,
+      ).length
+        ? "allowed_chats"
+        : "direct_only"),
+  );
+  const allowedChatIds = normalizeAllowedChatIds(
+    payload.allowedChatIds ??
+      payloadMetadata.allowedChatIds ??
+      currentMetadata.allowedChatIds,
+  );
+
+  return {
+    number: safeText(status.number),
+    pairingCode: safeText(status.pairingCode),
+    replyScope,
+    allowedChatIds,
+  };
+}
+
+function shouldReplyToWhatsAppMessage(connection = {}, meta = {}) {
+  const chatType = safeText(meta.chatType);
+  const allowedChatIds = normalizeAllowedChatIds(
+    connection.metadata?.allowedChatIds,
+  ).map((id) => normalizeWhatsAppChatId(id, "group"));
+  const replyScope = resolveReplyScope(
+    connection.metadata?.replyScope,
+    allowedChatIds.length ? "allowed_chats" : "direct_only",
+  );
+  const inferredChatType =
+    chatType ||
+    (safeText(meta.from).endsWith("@g.us")
+      ? "group"
+      : safeText(meta.from).endsWith("@c.us")
+        ? "direct"
+        : "");
+  const chatId = normalizeWhatsAppChatId(
+    meta.chatId || meta.from,
+    inferredChatType,
+  );
+  const isDirectChat =
+    inferredChatType === "direct" || chatId.endsWith("@c.us");
+
+  if (replyScope === "allowed_chats") {
+    return allowedChatIds.includes(chatId);
+  }
+
+  return isDirectChat;
+}
+
+function createInboundHandler(runtime, bot) {
+  return async (message, senderId, meta = {}) => {
+    const liveBot =
+      runtime.getBotById(bot.id) ||
+      runtime.hydrateBotFromConnection(bot.id) ||
+      bot;
+    const currentConnection = runtime.getConnection(liveBot.id, "whatsapp");
+    if (!shouldReplyToWhatsAppMessage(currentConnection, meta)) {
+      return "";
+    }
+
+    const chatId = safeText(meta.chatId || senderId);
+    const isGroup = meta.isGroup === true || chatId.endsWith("@g.us");
+    const participantId = isGroup ? chatId : safeText(senderId);
+    const participantName = isGroup
+      ? safeText(meta.chatName, chatId)
+      : safeText(meta.pushName) ||
+        safeText(meta.notifyName) ||
+        safeText(senderId);
+    const result = await runtime.handleInboundMessage({
+      bot: liveBot,
+      channel: "whatsapp",
+      participantId,
+      participantName,
+      participantHandle: isGroup
+        ? chatId
+        : safeText(senderId).replace(/@c\.us$/i, ""),
+      text: message,
+      sessionSeed: `wa-${liveBot.id}-${chatId}`,
+      meta: {
+        source: "whatsapp-web",
+        chatId,
+        chatName: safeText(meta.chatName),
+        chatType: isGroup ? "group" : "direct",
+        isGroup,
+        senderId: safeText(senderId),
+        senderName:
+          safeText(meta.pushName) ||
+          safeText(meta.notifyName) ||
+          safeText(senderId),
+      },
+    });
+    return result.reply;
+  };
+}
+
 function normalizeStatus(status) {
   const current = safeText(status, "disconnected");
   if (current === "connected") return "connected";
@@ -14,29 +147,8 @@ function createWhatsAppConnector(runtime) {
   return {
     id: "whatsapp",
 
-    async connect({ bot, connection }) {
-      await WhatsApp.initWhatsApp(
-        bot.id,
-        async (message, senderId, meta = {}) => {
-          const participantName =
-            safeText(meta.pushName) ||
-            safeText(meta.notifyName) ||
-            safeText(senderId);
-          const result = await runtime.handleInboundMessage({
-            bot,
-            channel: "whatsapp",
-            participantId: senderId,
-            participantName,
-            participantHandle: safeText(senderId).replace(/@c\.us$/i, ""),
-            text: message,
-            sessionSeed: `wa-${bot.id}-${senderId}`,
-            meta: {
-              source: "whatsapp-web",
-            },
-          });
-          return result.reply;
-        },
-      );
+    async connect({ bot, connection, payload = {} }) {
+      await WhatsApp.initWhatsApp(bot.id, createInboundHandler(runtime, bot));
 
       const status = WhatsApp.getWAStatus(bot.id);
       const current = normalizeStatus(status.status);
@@ -70,10 +182,7 @@ function createWhatsAppConnector(runtime) {
               : "pending",
         authMode: "qr",
         canReply: true,
-        metadata: {
-          number: safeText(status.number),
-          pairingCode: safeText(status.pairingCode),
-        },
+        metadata: buildWhatsAppMetadata(connection, payload, status),
       };
     },
 
@@ -124,25 +233,7 @@ function createWhatsAppConnector(runtime) {
           try {
             await WhatsApp.initWhatsApp(
               bot.id,
-              async (message, senderId, meta = {}) => {
-                const participantName =
-                  safeText(meta.pushName) ||
-                  safeText(meta.notifyName) ||
-                  safeText(senderId);
-                const result = await runtime.handleInboundMessage({
-                  bot,
-                  channel: "whatsapp",
-                  participantId: senderId,
-                  participantName,
-                  participantHandle: safeText(senderId).replace(/@c\.us$/i, ""),
-                  text: message,
-                  sessionSeed: `wa-${bot.id}-${senderId}`,
-                  meta: {
-                    source: "whatsapp-web",
-                  },
-                });
-                return result.reply;
-              },
+              createInboundHandler(runtime, bot),
             );
           } catch (err) {
             return {
@@ -183,13 +274,15 @@ function createWhatsAppConnector(runtime) {
             : status.status === "disconnected"
               ? "warning"
               : "pending",
-        metadata: {
-          number: safeText(status.number),
-          pairingCode: safeText(status.pairingCode),
-        },
+        metadata: buildWhatsAppMetadata(connection, {}, status),
       };
     },
   };
 }
 
 module.exports = createWhatsAppConnector;
+module.exports.__private = {
+  normalizeAllowedChatIds,
+  normalizeWhatsAppChatId,
+  shouldReplyToWhatsAppMessage,
+};

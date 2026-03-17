@@ -449,25 +449,26 @@ async function initWhatsApp(first, second) {
     ) {
       return;
     }
-    if (!String(msg.from || "").endsWith("@c.us")) return;
 
     try {
-      const chat = await msg.getChat();
-      await chat.sendStateTyping();
+      const inbound = await getInboundMessageContext(msg);
+      if (!["direct", "group"].includes(inbound.meta.chatType)) return;
 
       let response = "";
       if (state.aiCallback) {
-        const meta = {
-          notifyName: String(msg.notifyName || "").trim(),
-          pushName: String(msg._data?.notifyName || "").trim(),
-        };
         response =
           state.aiCallback.length >= 3
-            ? await state.aiCallback(msg.body, msg.from, meta)
-            : await state.aiCallback(msg.body, msg.from);
+            ? await state.aiCallback(msg.body, inbound.senderId, inbound.meta)
+            : await state.aiCallback(msg.body, inbound.senderId);
       }
 
       if (response) {
+        if (
+          inbound.chat &&
+          typeof inbound.chat.sendStateTyping === "function"
+        ) {
+          await inbound.chat.sendStateTyping();
+        }
         await msg.reply(response);
       }
     } catch (err) {
@@ -564,6 +565,85 @@ function getWAStatus(botId = DEFAULT_BOT_ID) {
   };
 }
 
+function extractWhatsAppIdServer(value = "") {
+  const text = String(value || "").trim();
+  const atIndex = text.indexOf("@");
+  return atIndex >= 0 ? text.slice(atIndex + 1) : "";
+}
+
+function normalizeWhatsAppChatId(value = "", fallbackServer = "") {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (text.includes("@")) return text;
+  const server = String(fallbackServer || "").trim();
+  return server ? `${text}@${server}` : text;
+}
+
+function getSerializedChatId(chat = null, fallback = "") {
+  if (!chat) {
+    return normalizeWhatsAppChatId(fallback, extractWhatsAppIdServer(fallback));
+  }
+  const rawId =
+    typeof chat.id === "object"
+      ? chat.id?._serialized ||
+        chat.id?.user ||
+        chat.wid?._serialized ||
+        chat.wid?.user ||
+        chat.groupMetadata?.id?._serialized ||
+        chat.groupMetadata?.id?.user ||
+        ""
+      : chat.id || chat.wid?._serialized || chat.wid?.user || "";
+  const rawServer =
+    (typeof chat.id === "object"
+      ? chat.id?.server || chat.id?._server || ""
+      : "") ||
+    chat.wid?.server ||
+    chat.groupMetadata?.id?.server ||
+    (chat.isGroup === true || chat.groupMetadata ? "g.us" : "") ||
+    extractWhatsAppIdServer(fallback);
+  return normalizeWhatsAppChatId(rawId, rawServer);
+}
+
+async function getInboundMessageContext(msg) {
+  const fallbackChatId = String(msg?.from || "").trim();
+  let chat = null;
+  let chatId = fallbackChatId;
+  let chatName = "";
+  let isGroup = chatId.endsWith("@g.us");
+
+  try {
+    if (typeof msg?.getChat === "function") {
+      chat = await msg.getChat();
+      chatId = getSerializedChatId(chat, chatId) || chatId;
+      chatName = String(chat?.name || chat?.formattedTitle || "").trim();
+      isGroup = chat?.isGroup === true || chatId.endsWith("@g.us");
+    }
+  } catch {}
+
+  const senderId = isGroup
+    ? normalizeWhatsAppChatId(
+        String(msg?.author || msg?._data?.author || "").trim(),
+        "c.us",
+      ) || chatId
+    : chatId;
+
+  return {
+    chat,
+    senderId,
+    meta: {
+      from: fallbackChatId,
+      chatId,
+      chatName,
+      chatType: isGroup ? "group" : chatId.endsWith("@c.us") ? "direct" : "",
+      isGroup,
+      notifyName: String(msg?.notifyName || "").trim(),
+      pushName: String(
+        msg?._data?.notifyName || msg?._data?.pushname || msg?.pushName || "",
+      ).trim(),
+    },
+  };
+}
+
 function normalizeWhatsAppGroupIds(rawIds) {
   const list = Array.isArray(rawIds)
     ? rawIds
@@ -577,29 +657,155 @@ function normalizeWhatsAppGroupIds(rawIds) {
     .map((id) => (id.includes("@") ? id : `${id}@g.us`));
 }
 
+function normalizeWhatsAppGroupRow(chat = null) {
+  if (!chat) return null;
+  const rawId =
+    typeof chat.id === "object"
+      ? chat.id?._serialized ||
+        chat.id?.user ||
+        chat.wid?._serialized ||
+        chat.wid?.user ||
+        ""
+      : chat.id || chat.wid?._serialized || chat.wid?.user || "";
+  const rawServer =
+    (typeof chat.id === "object"
+      ? chat.id?.server || chat.id?._server || ""
+      : "") ||
+    chat.wid?.server ||
+    chat.groupMetadata?.id?.server ||
+    "g.us";
+  const id = normalizeWhatsAppChatId(rawId, rawServer);
+  const isGroup =
+    chat.isGroup === true ||
+    Boolean(chat.groupMetadata) ||
+    id.endsWith("@g.us");
+  if (!isGroup || !id) return null;
+
+  const name =
+    String(
+      chat.name ||
+        chat.formattedTitle ||
+        chat.groupMetadata?.subject ||
+        chat.groupMetadata?.groupSubject ||
+        id,
+    ).trim() || id;
+
+  return {
+    id,
+    name,
+  };
+}
+
+async function listWhatsAppGroupsFromPage(client) {
+  const page = client?.pupPage;
+  if (!page || typeof page.evaluate !== "function") return [];
+
+  try {
+    const rows = await page.evaluate(() => {
+      const toArray = (value) => {
+        if (!value) return [];
+        if (Array.isArray(value)) return value;
+        if (typeof value.getModelsArray === "function") {
+          try {
+            return value.getModelsArray();
+          } catch {
+            return [];
+          }
+        }
+        if (Array.isArray(value.models)) return value.models;
+        return [];
+      };
+
+      const candidates = [
+        ...toArray(window.Store?.Chat),
+        ...toArray(window.Store?.ChatStore),
+        ...toArray(window.Store?.ChatCollection),
+      ];
+
+      const seen = new Set();
+      return candidates
+        .map((chat) => {
+          const rawId =
+            chat?.id?._serialized ||
+            chat?.id?.user ||
+            chat?.wid?._serialized ||
+            chat?.wid?.user ||
+            chat?.groupMetadata?.id?._serialized ||
+            "";
+          const rawServer =
+            chat?.id?.server ||
+            chat?.id?._server ||
+            chat?.wid?.server ||
+            chat?.groupMetadata?.id?.server ||
+            "";
+          const idText = String(rawId || "").trim();
+          const id =
+            idText && !idText.includes("@") && rawServer
+              ? `${idText}@${rawServer}`
+              : idText;
+          const isGroup =
+            chat?.isGroup === true ||
+            Boolean(chat?.groupMetadata) ||
+            id.endsWith("@g.us");
+          if (!isGroup || !id || seen.has(id)) return null;
+          seen.add(id);
+
+          return {
+            id,
+            name:
+              String(
+                chat?.formattedTitle ||
+                  chat?.name ||
+                  chat?.groupMetadata?.subject ||
+                  chat?.groupMetadata?.groupSubject ||
+                  id,
+              ).trim() || id,
+          };
+        })
+        .filter(Boolean);
+    });
+
+    return Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    console.warn("WA group discovery via page failed:", err.message);
+    return [];
+  }
+}
+
 async function listWhatsAppGroups(botId = DEFAULT_BOT_ID) {
   const state = ensureState(botId);
   if (!state.client || state.status !== "connected") return [];
   if (typeof state.client.getChats !== "function") return [];
 
-  const chats = await state.client.getChats();
-  const rows = Array.isArray(chats) ? chats : [];
+  const collect = async () => {
+    const chats = await state.client.getChats().catch(() => []);
+    const rows = Array.isArray(chats)
+      ? chats.map((chat) => normalizeWhatsAppGroupRow(chat)).filter(Boolean)
+      : [];
+    const pageRows = await listWhatsAppGroupsFromPage(state.client);
+    const merged = new Map();
 
-  return rows
-    .filter((chat) => chat && chat.isGroup)
-    .map((chat) => {
-      const rawId =
-        typeof chat.id === "object"
-          ? chat.id?._serialized || chat.id?.user || ""
-          : chat.id;
-      const id = String(rawId || "").trim();
-      return {
-        id,
-        name: String(chat.name || chat.formattedTitle || id).trim() || id,
-      };
-    })
-    .filter((row) => row.id)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    for (const row of [...rows, ...pageRows]) {
+      if (!row?.id) continue;
+      merged.set(row.id, {
+        id: row.id,
+        name: String(row.name || row.id).trim() || row.id,
+      });
+    }
+
+    return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  let groups = await collect();
+  if (groups.length) return groups;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    groups = await collect();
+    if (groups.length) break;
+  }
+
+  return groups;
 }
 
 async function sendWhatsAppGroupPost(first, second) {
@@ -738,4 +944,11 @@ module.exports = {
   requestPairingCode,
   sendWhatsAppGroupPost,
   sendWhatsAppMessage,
+  __private: {
+    extractWhatsAppIdServer,
+    getInboundMessageContext,
+    getSerializedChatId,
+    normalizeWhatsAppChatId,
+    normalizeWhatsAppGroupRow,
+  },
 };

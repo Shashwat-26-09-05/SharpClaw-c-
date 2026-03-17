@@ -2061,21 +2061,6 @@
         }
       }
 
-      // Helper: get/set API keys in localStorage
-      function getStoredApiKey(modelId) {
-        const keys = JSON.parse(
-          localStorage.getItem("sharpai_model_keys") || "{}",
-        );
-        return keys[modelId] || "";
-      }
-      function storeApiKey(modelId, key) {
-        const keys = JSON.parse(
-          localStorage.getItem("sharpai_model_keys") || "{}",
-        );
-        keys[modelId] = key;
-        localStorage.setItem("sharpai_model_keys", JSON.stringify(keys));
-      }
-
       let selectedTemplateId = null;
 
       function resetKnowledgeState() {
@@ -2347,17 +2332,8 @@
           this.syncApiKeyUI();
         },
         syncApiKeyUI() {
-          const m = ALL_MODELS.find((x) => x.name === pendingModelPick);
           const s = document.getElementById("apiKeySection");
-          if (!m || m.free) {
-            if (s) s.style.display = "none";
-            return;
-          }
-          if (s) s.style.display = "block";
-          document.getElementById("apiKeyModelName").textContent = m.name;
-          document.getElementById("modelApiKeyInput").value = getStoredApiKey(
-            m.id,
-          );
+          if (s) s.style.display = "none";
         },
         confirm() {
           const m = ALL_MODELS.find((x) => x.name === pendingModelPick);
@@ -2386,6 +2362,21 @@
       };
 
       // ── Advanced Tuning ──────────────────────────────────────────────
+      ModelManager.syncApiKeyUI = () => {
+        const section = document.getElementById("apiKeySection");
+        if (section) section.style.display = "none";
+        const input = document.getElementById("modelApiKeyInput");
+        if (input) input.value = "";
+      };
+
+      ModelManager.confirm = () => {
+        const m = ALL_MODELS.find((x) => x.name === pendingModelPick);
+        if (m) selectedModel = m.name;
+        updateModelCard();
+        closeModelPicker();
+        showToast("Model set to " + selectedModel, "success", "ðŸš€");
+      };
+
       const AdvTuning = {
         confirm() {
           creativityVal = parseInt(
