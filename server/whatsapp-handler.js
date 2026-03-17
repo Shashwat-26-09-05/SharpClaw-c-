@@ -63,6 +63,7 @@ function ensureState(botId) {
       status: "disconnected",
       aiCallback: null,
       reconnectTimer: null,
+      outboundEchoes: new Map(),
     });
   }
   return sessionsByBotId.get(safeBotId);
@@ -355,6 +356,82 @@ async function destroyExistingClient(state) {
   state.client = null;
 }
 
+function getOutboundEchoKey(chatId = "", text = "") {
+  const safeChatId = String(chatId || "").trim();
+  const safeBody = String(text || "").trim();
+  if (!safeChatId || !safeBody) return "";
+  return `${safeChatId}::${safeBody}`;
+}
+
+function pruneOutboundEchoes(state, now = Date.now()) {
+  if (!state?.outboundEchoes) return;
+  for (const [key, expiresAt] of state.outboundEchoes.entries()) {
+    if (Number(expiresAt) <= now) {
+      state.outboundEchoes.delete(key);
+    }
+  }
+}
+
+function rememberOutboundEcho(state, chatId = "", text = "") {
+  const key = getOutboundEchoKey(chatId, text);
+  if (!key || !state?.outboundEchoes) return;
+  pruneOutboundEchoes(state);
+  state.outboundEchoes.set(key, Date.now() + 30 * 1000);
+}
+
+function shouldIgnoreOwnOutboundEcho(state, msg = {}) {
+  if (!msg?.fromMe || !state?.outboundEchoes) return false;
+  const chatId = String(msg.to || msg.from || "").trim();
+  const key = getOutboundEchoKey(chatId, msg.body);
+  if (!key) return false;
+  pruneOutboundEchoes(state);
+  if (!state.outboundEchoes.has(key)) return false;
+  state.outboundEchoes.delete(key);
+  return true;
+}
+
+function isUnavailableCiphertextMessage(msg = {}) {
+  const type = String(msg?.type || "")
+    .trim()
+    .toLowerCase();
+  const body = String(msg?.body || "")
+    .trim()
+    .toLowerCase();
+  if (type === "ciphertext") return true;
+  return (
+    body === "waiting for this message. check your phone." ||
+    body === "waiting for message"
+  );
+}
+
+async function deliverInboundReply(state, msg, inbound, response) {
+  const replyText = String(response || "").trim();
+  if (!replyText) return;
+  const chatId = String(
+    inbound?.meta?.chatId || msg?.from || msg?.to || "",
+  ).trim();
+  rememberOutboundEcho(state, chatId, replyText);
+
+  if (inbound.chat && typeof inbound.chat.sendStateTyping === "function") {
+    try {
+      await inbound.chat.sendStateTyping();
+    } catch (err) {
+      console.warn("WA typing indicator failed:", err.message);
+    }
+  }
+
+  try {
+    await msg.reply(replyText);
+    return;
+  } catch (err) {
+    if (!chatId || !state?.client) {
+      throw err;
+    }
+    console.warn("WA reply failed, falling back to sendMessage:", err.message);
+    await state.client.sendMessage(chatId, replyText);
+  }
+}
+
 async function initWhatsApp(first, second) {
   const { botId, aiCallback } = resolveInitArgs(first, second);
   const state = ensureState(botId);
@@ -442,7 +519,15 @@ async function initWhatsApp(first, second) {
   });
 
   client.on("message_create", async (msg) => {
-    if (msg.fromMe && msg.to !== msg.from) return;
+    if (shouldIgnoreOwnOutboundEcho(state, msg)) return;
+    if (isUnavailableCiphertextMessage(msg)) return;
+    if (msg.fromMe) {
+      const chatId = String(msg.to || msg.from || "").trim();
+      const isSelfChat =
+        String(msg.to || "").trim() === String(msg.from || "").trim();
+      const isGroupChat = chatId.endsWith("@g.us");
+      if (!isSelfChat && !isGroupChat) return;
+    }
     if (
       String(msg.body || "").includes("SharpClaw Bot is online!") ||
       String(msg.body || "").includes("AI provider not available")
@@ -456,20 +541,15 @@ async function initWhatsApp(first, second) {
 
       let response = "";
       if (state.aiCallback) {
-        response =
-          state.aiCallback.length >= 3
-            ? await state.aiCallback(msg.body, inbound.senderId, inbound.meta)
-            : await state.aiCallback(msg.body, inbound.senderId);
+        response = await state.aiCallback(
+          msg.body,
+          inbound.senderId,
+          inbound.meta,
+        );
       }
 
       if (response) {
-        if (
-          inbound.chat &&
-          typeof inbound.chat.sendStateTyping === "function"
-        ) {
-          await inbound.chat.sendStateTyping();
-        }
-        await msg.reply(response);
+        await deliverInboundReply(state, msg, inbound, response);
       }
     } catch (err) {
       console.error(`WA[${botId}] AI callback error:`, err.message);
@@ -945,9 +1025,11 @@ module.exports = {
   sendWhatsAppGroupPost,
   sendWhatsAppMessage,
   __private: {
+    deliverInboundReply,
     extractWhatsAppIdServer,
     getInboundMessageContext,
     getSerializedChatId,
+    isUnavailableCiphertextMessage,
     normalizeWhatsAppChatId,
     normalizeWhatsAppGroupRow,
   },

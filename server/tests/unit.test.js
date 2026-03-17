@@ -125,6 +125,43 @@ async function initWhatsAppClient(
   return getLatestWhatsAppClient();
 }
 
+function createWhatsAppTypingMock() {
+  return jest.fn().mockResolvedValue(true);
+}
+
+function createWhatsAppMessage({
+  from = "15550000000@c.us",
+  to = "15550000000@c.us",
+  author,
+  body = "hello",
+  fromMe = false,
+  type = "chat",
+  chat = {},
+} = {}) {
+  const typingMock = createWhatsAppTypingMock();
+  const mergedChat =
+    chat && typeof chat === "object"
+      ? {
+          ...chat,
+          sendStateTyping: chat.sendStateTyping || typingMock,
+        }
+      : { sendStateTyping: typingMock };
+
+  return {
+    typingMock,
+    msg: {
+      fromMe,
+      from,
+      to,
+      author,
+      body,
+      type,
+      getChat: jest.fn().mockResolvedValue(mergedChat),
+      reply: jest.fn().mockResolvedValue(true),
+    },
+  };
+}
+
 function getRealFs() {
   return jest.requireActual("fs");
 }
@@ -527,19 +564,19 @@ describe("Unit Test Suite", () => {
       const aiCallback = createResolvedCallback("AI response");
       const client = await initWhatsAppClient(whatsappHandler, aiCallback);
 
-      const typingMock = jest.fn().mockResolvedValue(true);
-      const msg = {
-        fromMe: false,
-        from: "15550000000@c.us",
-        to: "15550000000@c.us",
-        body: "hello",
-        getChat: jest.fn().mockResolvedValue({ sendStateTyping: typingMock }),
-        reply: jest.fn().mockResolvedValue(true),
-      };
+      const { typingMock, msg } = createWhatsAppMessage();
 
       await client.__handlers.message_create(msg);
 
-      expect(aiCallback).toHaveBeenCalledWith("hello", "15550000000@c.us");
+      expect(aiCallback).toHaveBeenCalledWith(
+        "hello",
+        "15550000000@c.us",
+        expect.objectContaining({
+          chatId: "15550000000@c.us",
+          chatType: "direct",
+          isGroup: false,
+        }),
+      );
       expect(typingMock).toHaveBeenCalledTimes(1);
       expect(msg.reply).toHaveBeenCalledWith("AI response");
     });
@@ -550,20 +587,16 @@ describe("Unit Test Suite", () => {
       });
       const client = await initWhatsAppClient(whatsappHandler, aiCallback);
 
-      const typingMock = jest.fn().mockResolvedValue(true);
-      const msg = {
-        fromMe: false,
+      const { typingMock, msg } = createWhatsAppMessage({
         from: "120363000000000000@g.us",
         author: "15550000000@c.us",
         body: "hello group",
-        getChat: jest.fn().mockResolvedValue({
+        chat: {
           id: { _serialized: "120363000000000000@g.us" },
           isGroup: true,
           name: "Alpha Community",
-          sendStateTyping: typingMock,
-        }),
-        reply: jest.fn().mockResolvedValue(true),
-      };
+        },
+      });
 
       await client.__handlers.message_create(msg);
 
@@ -579,6 +612,141 @@ describe("Unit Test Suite", () => {
       );
       expect(typingMock).toHaveBeenCalledTimes(1);
       expect(msg.reply).toHaveBeenCalledWith("Group reply");
+    });
+
+    test("message_create still passes metadata when the callback uses a default third parameter", async () => {
+      const aiCallback = jest.fn(async (_message, _senderId, meta = {}) =>
+        meta.chatType === "direct" ? "AI response" : "",
+      );
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+
+      const { typingMock, msg } = createWhatsAppMessage();
+
+      await client.__handlers.message_create(msg);
+
+      expect(aiCallback).toHaveBeenCalledWith(
+        "hello",
+        "15550000000@c.us",
+        expect.objectContaining({
+          chatId: "15550000000@c.us",
+          chatType: "direct",
+          isGroup: false,
+        }),
+      );
+      expect(typingMock).toHaveBeenCalledTimes(1);
+      expect(msg.reply).toHaveBeenCalledWith("AI response");
+    });
+
+    test("message_create still replies when sendStateTyping fails in a group", async () => {
+      const aiCallback = createResolvedCallback("Group reply");
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+      const typingError = new Error("typing not supported");
+      const { msg } = createWhatsAppMessage({
+        from: "120363000000000000@g.us",
+        author: "15550000000@c.us",
+        body: "hello group",
+        chat: {
+          id: { _serialized: "120363000000000000@g.us" },
+          isGroup: true,
+          name: "Alpha Community",
+          sendStateTyping: jest.fn().mockRejectedValue(typingError),
+        },
+      });
+
+      await client.__handlers.message_create(msg);
+
+      expect(msg.reply).toHaveBeenCalledWith("Group reply");
+    });
+
+    test("message_create falls back to sendMessage when msg.reply fails", async () => {
+      const aiCallback = createResolvedCallback("Group reply");
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+      const { msg } = createWhatsAppMessage({
+        from: "120363000000000000@g.us",
+        author: "15550000000@c.us",
+        body: "hello group",
+        chat: {
+          id: { _serialized: "120363000000000000@g.us" },
+          isGroup: true,
+          name: "Alpha Community",
+        },
+      });
+      msg.reply.mockRejectedValueOnce(new Error("reply failed"));
+
+      await client.__handlers.message_create(msg);
+
+      expect(client.sendMessage).toHaveBeenCalledWith(
+        "120363000000000000@g.us",
+        "Group reply",
+      );
+    });
+
+    test("message_create processes fromMe messages in group chats", async () => {
+      const aiCallback = createResolvedCallback("Group reply");
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+      const { msg } = createWhatsAppMessage({
+        fromMe: true,
+        from: "15550000000@c.us",
+        to: "120363000000000000@g.us",
+        body: "hello group",
+        chat: {
+          id: { _serialized: "120363000000000000@g.us" },
+          isGroup: true,
+          name: "Alpha Community",
+        },
+      });
+
+      await client.__handlers.message_create(msg);
+
+      expect(aiCallback).toHaveBeenCalledWith(
+        "hello group",
+        "120363000000000000@g.us",
+        expect.objectContaining({
+          chatId: "120363000000000000@g.us",
+          chatType: "group",
+          isGroup: true,
+        }),
+      );
+      expect(msg.reply).toHaveBeenCalledWith("Group reply");
+    });
+
+    test("message_create ignores unavailable ciphertext placeholders", async () => {
+      const aiCallback = createResolvedCallback("AI response");
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+      const { msg } = createWhatsAppMessage({
+        fromMe: true,
+        from: "15550000000@c.us",
+        to: "120363000000000000@g.us",
+        body: "Waiting for this message. Check your phone.",
+        type: "ciphertext",
+        chat: {
+          id: { _serialized: "120363000000000000@g.us" },
+          isGroup: true,
+          name: "Alpha Community",
+        },
+      });
+
+      await client.__handlers.message_create(msg);
+
+      expect(aiCallback).not.toHaveBeenCalled();
+      expect(msg.reply).not.toHaveBeenCalled();
+    });
+
+    test("message_create ignores tracked outbound echoes to avoid reply loops", async () => {
+      const aiCallback = createResolvedCallback("AI response");
+      const client = await initWhatsAppClient(whatsappHandler, aiCallback);
+      const { msg: inboundMsg } = createWhatsAppMessage();
+
+      await client.__handlers.message_create(inboundMsg);
+
+      const { msg: echoMsg } = createWhatsAppMessage({
+        fromMe: true,
+        body: "AI response",
+      });
+
+      await client.__handlers.message_create(echoMsg);
+
+      expect(aiCallback).toHaveBeenCalledTimes(1);
     });
 
     test("getInboundMessageContext restores direct chat ids when WhatsApp only returns user/server parts", async () => {

@@ -89,23 +89,23 @@
   },
   {
     "userId": "JRwHZ4dOl9NkxV3POF8DzuXx6mH2",
-    "totalMessages": 16,
-    "totalInputChars": 2140,
-    "totalOutputChars": 2855,
+    "totalMessages": 25,
+    "totalInputChars": 3839,
+    "totalOutputChars": 5095,
     "channels": {
       "whatsapp": {
-        "messages": 16,
-        "inputChars": 2140,
-        "outputChars": 2855,
-        "lastSeenAt": 1773742791165
+        "messages": 25,
+        "inputChars": 3839,
+        "outputChars": 5095,
+        "lastSeenAt": 1773759506464
       }
     },
     "bots": {
       "56a07e54-e915-46af-bedb-b4d1bb33cf0b": {
-        "messages": 16,
-        "inputChars": 2140,
-        "outputChars": 2855,
-        "lastSeenAt": 1773742791165
+        "messages": 25,
+        "inputChars": 3839,
+        "outputChars": 5095,
+        "lastSeenAt": 1773759506464
       }
     },
     "models": {
@@ -114,9 +114,96 @@
         "inputChars": 2140,
         "outputChars": 2855,
         "lastSeenAt": 1773742791165
+      },
+      "Gemini 2.0": {
+        "messages": 9,
+        "inputChars": 1699,
+        "outputChars": 2240,
+        "lastSeenAt": 1773759506464
       }
     },
     "recent": [
+      {
+        "at": 1773759506464,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 3,
+        "outputChars": 139,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-120363418894923908@g.us"
+      },
+      {
+        "at": 1773758904621,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 3,
+        "outputChars": 87,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-120363418894923908@g.us"
+      },
+      {
+        "at": 1773755954286,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 217,
+        "outputChars": 323,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755951593,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 284,
+        "outputChars": 217,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755949306,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 284,
+        "outputChars": 284,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755946393,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 400,
+        "outputChars": 284,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755943763,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 276,
+        "outputChars": 400,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755941133,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 230,
+        "outputChars": 276,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
+      {
+        "at": 1773755938665,
+        "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
+        "channel": "whatsapp",
+        "model": "Gemini 2.0",
+        "inputChars": 2,
+        "outputChars": 230,
+        "sessionId": "whatsapp-56a07e54-e915-46af-bedb-b4d1bb33cf0b-wa-56a07e54-e915-46af-bedb-b4d1bb33cf0b-919910701948@c.us"
+      },
       {
         "at": 1773742791165,
         "botId": "56a07e54-e915-46af-bedb-b4d1bb33cf0b",
@@ -263,6 +350,6 @@
       }
     ],
     "firstSeenAt": 1773742537598,
-    "lastSeenAt": 1773742791165
+    "lastSeenAt": 1773759506464
   }
 ]

@@ -521,6 +521,14 @@ async function handleLogout() {
 }
 
 // ─── Toast (shared) ──────────────────────────────────────────
+function resolveToastIcon(icon, type = "info") {
+  const raw = String(icon || "").trim();
+  if (/^[A-Za-z0-9!?+*-]{1,8}$/.test(raw)) return raw;
+  if (type === "success") return "OK";
+  if (type === "error") return "!";
+  return "i";
+}
+
 function showToast(msg, type = "info", icon = "ℹ️") {
   let container = document.getElementById("toastContainer");
   if (!container) {
@@ -531,7 +539,7 @@ function showToast(msg, type = "info", icon = "ℹ️") {
   }
   const toast = document.createElement("div");
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${msg}</span>`;
+  toast.innerHTML = `<span class="toast-icon">${resolveToastIcon(icon, type)}</span><span class="toast-msg">${String(msg || "").trim()}</span>`;
   container.appendChild(toast);
   setTimeout(() => toast.classList.add("show"), 10);
   setTimeout(() => {

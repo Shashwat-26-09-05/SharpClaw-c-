@@ -1080,7 +1080,7 @@
               "ℹ️",
             );
           }
-          showToast("Welcome to SharpClaw! 🚀", "success", "🎉");
+          showToast("Welcome to SharpClaw!", "success", "🎉");
           // Auto-create Polygon wallet (non-blocking)
           autoCreatePolygonWallet(cred.user);
           goAfterAuth(1500);
@@ -1122,10 +1122,7 @@
         const provider = new GoogleAuthProvider();
         try {
           const result = await signInWithPopup(auth, provider);
-          await completeGoogleAuth(
-            result.user,
-            "Welcome to SharpClaw! Ã°Å¸Å¡â‚¬",
-          );
+          await completeGoogleAuth(result.user, "Welcome to SharpClaw!");
         } catch (err) {
           showToast(err.message.replace("Firebase: ", ""), "error", "âš ï¸");
         }
